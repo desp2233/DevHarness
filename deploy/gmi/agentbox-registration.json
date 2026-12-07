@@ -1,0 +1,68 @@
+{
+  "project_name": "ankaloop",
+  "deployment_path": "GMI CE Deployment",
+  "docker": {
+    "build_context": ".",
+    "dockerfile": "deploy/gmi/Dockerfile",
+    "local_image": "ankaloop-gmi:latest",
+    "build_command": "docker build -f deploy/gmi/Dockerfile -t ankaloop-gmi:latest .",
+    "registry_url": "ghcr.io/tao12345666333/ankaloop:gmi-0.15.0"
+  },
+  "infrastructure": {
+    "compute_tier": "Container, 2 vCPU, 4 GB RAM, 10 GiB ephemeral storage, 30 GiB data storage",
+    "region": "IOWA IDC-1 (US-IA, US)",
+    "maas_integration": true,
+    "models": [
+      "<select one or more GMI MaaS models in the GMI dashboard>"
+    ]
+  },
+  "networking": {
+    "protocol": "HTTPS/2",
+    "listening_port": 443,
+    "internal_port": 8080,
+    "port_name": "web",
+    "health_check_path": "/api/v1/health",
+    "openapi_path": "/docs"
+  },
+  "gmi_auto_injected_env": [
+    "GMI_MAAS_BASE_URL",
+    "GMI_MAAS_API_KEY",
+    "GMI_MODELS"
+  ],
+  "custom_env": [
+    {
+      "name": "ANKA_WORK_DIR",
+      "type": "TEXT",
+      "value": "/workspace"
+    },
+    {
+      "name": "ANKA_GMI_REWRITE_CONFIG",
+      "type": "TEXT",
+      "value": "1"
+    },
+    {
+      "name": "ANKA_CHAT_MODEL",
+      "type": "TEXT",
+      "value": "<optional primary GMI MaaS model>"
+    },
+    {
+      "name": "ANKA_TELEGRAM_BOT_TOKEN",
+      "type": "SECRET",
+      "value": "<token from BotFather>"
+    },
+    {
+      "name": "ANKA_TELEGRAM_ALLOWED_USERS",
+      "type": "TEXT",
+      "value": "<comma-separated Telegram numeric user IDs>"
+    },
+    {
+      "name": "ANKA_TELEGRAM_ADMIN_USERS",
+      "type": "TEXT",
+      "value": "<optional comma-separated Telegram numeric user IDs>"
+    }
+  ],
+  "endpoint_smoke_tests": [
+    "curl -fsS https://<gmi-public-url>/api/v1/health",
+    "curl -fsS https://<gmi-public-url>/api/v1/info"
+  ]
+}

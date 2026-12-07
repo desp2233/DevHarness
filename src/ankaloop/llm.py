@@ -1,0 +1,1508 @@
+"""Unified LLM client abstraction built on any-llm."""
+
+from __future__ import annotations
+
+import asyncio
+import inspect
+import logging
+import os
+import re
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Any, cast
+
+import httpx
+
+from .auth import ApiKeyCommandError, format_auth_header, resolve_api_key_command
+from .compaction import (
+    DEFAULT_OUTPUT_LIMIT,
+    estimate_request_tokens,
+    get_model_context_window,
+    get_model_output_limit,
+    resolve_model_output_limit,
+)
+from .config import ChatConfig, ModelConfig
+from .user_agent import default_headers
+
+logger = logging.getLogger(__name__)
+
+# Type aliases for commonly used complex types
+ToolCall = dict[str, Any]
+Message = dict[str, Any]
+
+
+class ProviderErrorKind(StrEnum):
+    """Stable categories for failures returned by model providers."""
+
+    AUTH = "auth"
+    RATE_LIMIT = "rate_limit"
+    TIMEOUT = "timeout"
+    CONNECTION = "connection"
+    SERVER = "server"
+    INVALID_REQUEST = "invalid_request"
+    CONTEXT_OVERFLOW = "context_overflow"
+    PROTOCOL = "protocol"
+    INCOMPLETE_STREAM = "incomplete_stream"
+    UNKNOWN = "unknown"
+
+
+class ProviderError(RuntimeError):
+    """A safe, structured provider failure suitable for transport responses."""
+
+    def __init__(
+        self,
+        kind: ProviderErrorKind,
+        *,
+        status_code: int | None = None,
+        retry_after: float | None = None,
+        retryable: bool = False,
+        partial_output: bool = False,
+    ):
+        self.kind = kind
+        self.status_code = status_code
+        self.retry_after = retry_after
+        self.retryable = retryable
+        self.partial_output = partial_output
+        status = f" (HTTP {status_code})" if status_code is not None else ""
+        messages = {
+            ProviderErrorKind.AUTH: "Model provider authentication failed",
+            ProviderErrorKind.RATE_LIMIT: "Model provider rate limit was exceeded",
+            ProviderErrorKind.TIMEOUT: "Model provider request timed out",
+            ProviderErrorKind.CONNECTION: "Could not connect to the model provider",
+            ProviderErrorKind.SERVER: "Model provider is temporarily unavailable",
+            ProviderErrorKind.INVALID_REQUEST: "Model provider rejected the request",
+            ProviderErrorKind.CONTEXT_OVERFLOW: "Model request exceeds the configured context window",
+            ProviderErrorKind.PROTOCOL: "Model provider returned an invalid response",
+            ProviderErrorKind.INCOMPLETE_STREAM: "Model provider stream ended before completion",
+            ProviderErrorKind.UNKNOWN: "Model provider request failed",
+        }
+        super().__init__(messages[kind] + status)
+
+
+class IncompleteStreamError(ProviderError):
+    """The provider stream ended without a finish reason (dropped or aborted).
+
+    Raised when a streaming response terminates without ever carrying a
+    ``finish_reason``; whatever partial text already arrived must not be
+    treated as the complete answer. Retryable while nothing was emitted —
+    the caller clears that flag once partial output reached the user.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(ProviderErrorKind.INCOMPLETE_STREAM, retryable=True)
+
+
+class ContextOverflowError(ProviderError):
+    """A local, non-retryable failure raised before an oversized model request."""
+
+    def __init__(
+        self,
+        *,
+        input_tokens: int,
+        input_limit: int,
+        context_window: int,
+        output_reserve: int,
+    ):
+        self.input_tokens = input_tokens
+        self.input_limit = input_limit
+        self.context_window = context_window
+        self.output_reserve = output_reserve
+        self.timeline_emitted = False
+        super().__init__(ProviderErrorKind.CONTEXT_OVERFLOW)
+
+
+def _provider_status_code(error: BaseException) -> int | None:
+    """Extract an HTTP status code from common provider SDK exception shapes."""
+    direct = getattr(error, "status_code", None)
+    response = getattr(error, "response", None)
+    value = direct if direct is not None else getattr(response, "status_code", None)
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _provider_retry_after(error: BaseException) -> float | None:
+    """Extract a numeric Retry-After value when exposed by an SDK response."""
+    response = getattr(error, "response", None)
+    headers = getattr(response, "headers", None)
+    if headers is None:
+        return None
+    value = headers.get("retry-after") or headers.get("Retry-After")
+    try:
+        return max(0.0, float(value)) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def classify_provider_error(error: BaseException, *, partial_output: bool = False) -> ProviderError:
+    """Classify an arbitrary provider SDK exception without exposing its message."""
+    if isinstance(error, ProviderError):
+        if partial_output and not error.partial_output:
+            error.partial_output = True
+            error.retryable = False
+        return error
+
+    chain: list[BaseException] = []
+    current: BaseException | None = error
+    seen: set[int] = set()
+    while current is not None and id(current) not in seen and len(chain) < 8:
+        seen.add(id(current))
+        chain.append(current)
+        nested = getattr(current, "original_exception", None)
+        current = nested if isinstance(nested, BaseException) else current.__cause__
+
+    status = next((code for item in chain if (code := _provider_status_code(item)) is not None), None)
+    names = " ".join(type(item).__name__.lower() for item in chain)
+    text = " ".join(str(item).lower() for item in chain)
+    if status in {401, 403} or "authentication" in names or "permissiondenied" in names:
+        kind = ProviderErrorKind.AUTH
+    elif status == 429 or "ratelimit" in names or "rate limit" in text:
+        kind = ProviderErrorKind.RATE_LIMIT
+    elif any(isinstance(item, (TimeoutError, asyncio.TimeoutError, httpx.TimeoutException)) for item in chain) or (
+        "timeout" in names
+    ):
+        kind = ProviderErrorKind.TIMEOUT
+    elif any(isinstance(item, (ConnectionError, httpx.NetworkError)) for item in chain) or any(
+        marker in names for marker in ("connection", "connecterror", "networkerror")
+    ):
+        kind = ProviderErrorKind.CONNECTION
+    elif status is not None and status >= 500:
+        kind = ProviderErrorKind.SERVER
+    elif status is not None and 400 <= status < 500:
+        kind = ProviderErrorKind.INVALID_REQUEST
+    elif any(isinstance(item, (ValueError, TypeError)) for item in chain):
+        kind = ProviderErrorKind.PROTOCOL
+    else:
+        kind = ProviderErrorKind.UNKNOWN
+
+    retryable = kind in {
+        ProviderErrorKind.RATE_LIMIT,
+        ProviderErrorKind.TIMEOUT,
+        ProviderErrorKind.CONNECTION,
+        ProviderErrorKind.SERVER,
+    }
+    return ProviderError(
+        kind,
+        status_code=status,
+        retry_after=next(
+            (value for item in chain if (value := _provider_retry_after(item)) is not None),
+            None,
+        ),
+        retryable=retryable and not partial_output,
+        partial_output=partial_output,
+    )
+
+
+def _extract_think_tags(content: str) -> tuple[str | None, str]:
+    """Extract content from <think> tags and return (thinking, remaining_content)."""
+    pattern = r"<think>(.*?)</think>"
+    matches = re.findall(pattern, content, re.DOTALL)
+    if matches:
+        thinking = "\n".join(m.strip() for m in matches)
+        remaining = re.sub(pattern, "", content, flags=re.DOTALL).strip()
+        return thinking, remaining
+    return None, content
+
+
+class _ThinkTagStreamSplitter:
+    """Incrementally split streamed content into visible text and <think> reasoning.
+
+    Providers that embed reasoning as ``<think>`` tags inside the content stream
+    need tag-aware routing: visible text goes to the content callback and the
+    tag bodies go to the reasoning callback. Tag fragments may straddle chunk
+    boundaries, so a trailing partial tag is held back until it resolves.
+    """
+
+    _OPEN = "<think>"
+    _CLOSE = "</think>"
+
+    def __init__(self) -> None:
+        self._buf = ""
+        self._in_think = False
+
+    def feed(self, delta: str) -> tuple[str, str]:
+        """Consume one chunk and return the (content, reasoning) safe to emit."""
+        self._buf += delta
+        content_parts: list[str] = []
+        reasoning_parts: list[str] = []
+        while self._buf:
+            tag = self._CLOSE if self._in_think else self._OPEN
+            index = self._buf.find(tag)
+            if index == -1:
+                hold = self._partial_tag_suffix(self._buf, tag)
+                emit = self._buf[: len(self._buf) - hold]
+                self._buf = self._buf[len(self._buf) - hold :]
+                (reasoning_parts if self._in_think else content_parts).append(emit)
+                break
+            (reasoning_parts if self._in_think else content_parts).append(self._buf[:index])
+            self._buf = self._buf[index + len(tag) :]
+            self._in_think = not self._in_think
+        return "".join(content_parts), "".join(reasoning_parts)
+
+    def flush(self) -> tuple[str, str]:
+        """Emit whatever remains once the stream ends."""
+        buf, self._buf = self._buf, ""
+        return ("", buf) if self._in_think else (buf, "")
+
+    @staticmethod
+    def _partial_tag_suffix(text: str, tag: str) -> int:
+        """Length of the longest text suffix that could still grow into tag."""
+        for size in range(min(len(text), len(tag) - 1), 0, -1):
+            if text.endswith(tag[:size]):
+                return size
+        return 0
+
+
+def _response_field(value: Any, name: str, default: Any = None) -> Any:
+    """Read a field from SDK objects or dictionaries."""
+    if isinstance(value, dict):
+        return value.get(name, default)
+    return getattr(value, name, default)
+
+
+def _largest_output_limit(values: tuple[Any, ...]) -> int | None:
+    """Return the largest explicitly requested output-token limit."""
+    limits = [max(0, int(value)) for value in values if value is not None]
+    return max(limits) if limits else None
+
+
+def _first_chat_choice(response: Any) -> Any:
+    """Return the first chat-completions choice or raise a clear provider error."""
+    choices = _response_field(response, "choices")
+    if not choices:
+        raise ValueError(
+            "Provider returned a chat completion response without choices. "
+            "Check that api_type, base_url, and model match the provider's supported API."
+        )
+    return choices[0]
+
+
+def _split_response_content(
+    content: str | None,
+    reasoning_content: str | None,
+    *,
+    allow_reasoning_as_content: bool,
+) -> tuple[str | None, str | None]:
+    """Split provider content into user-visible content and hidden thinking."""
+    thinking_from_content = None
+    if content:
+        thinking_from_content, content = _extract_think_tags(content)
+
+    if reasoning_content and not content and allow_reasoning_as_content:
+        return thinking_from_content, reasoning_content
+
+    if reasoning_content:
+        if thinking_from_content:
+            reasoning_content = "\n".join([reasoning_content, thinking_from_content])
+        return reasoning_content, content
+
+    return thinking_from_content, content
+
+
+def _reasoning_content(value: Any) -> str | None:
+    """Read normalized any-llm reasoning, with legacy provider fallback."""
+    reasoning = _response_field(value, "reasoning")
+    if isinstance(reasoning, str):
+        return reasoning
+    if reasoning is not None:
+        content = _response_field(reasoning, "content")
+        if content:
+            return str(content)
+    legacy = _response_field(value, "reasoning_content")
+    return str(legacy) if legacy else None
+
+
+def _extra_content(value: Any) -> dict[str, Any] | None:
+    """Extract provider extra_content (e.g., Gemini thought_signature) if present."""
+    extra = _response_field(value, "extra_content")
+    if isinstance(extra, dict) and extra:
+        return extra
+    return None
+
+
+@dataclass
+class TokenUsage:
+    """Normalized token usage returned by an LLM provider."""
+
+    input_tokens: int = 0
+    output_tokens: int = 0
+    total_tokens: int = 0
+    cached_input_tokens: int = 0
+    cache_write_input_tokens: int = 0
+
+    @property
+    def prompt_tokens(self) -> int:
+        """Return all tokens occupying the input context."""
+        return self.input_tokens + self.cached_input_tokens + self.cache_write_input_tokens
+
+
+@dataclass
+class LLMResponse:
+    """Unified response from LLM."""
+
+    content: str | None
+    tool_calls: list[ToolCall] | None = None
+    stop_reason: str | None = None
+    thinking: str | None = None  # Reasoning/thinking content from LLM
+    usage: TokenUsage | None = None
+
+
+# Reasoning effort levels accepted by any-llm and forwarded to providers.
+REASONING_EFFORT_LEVELS = frozenset({"none", "minimal", "low", "medium", "high", "xhigh", "max", "auto"})
+
+
+def normalize_reasoning_effort(value: str | None) -> str | None:
+    """Normalize a configured reasoning effort level.
+
+    Returns ``None`` for unset values and ``"auto"`` (the provider default: send
+    nothing). Raises ``ValueError`` for unsupported levels so configuration
+    mistakes surface at startup instead of at request time.
+    """
+    if value is None:
+        return None
+    level = str(value).strip().lower()
+    if not level or level == "auto":
+        return None
+    if level not in REASONING_EFFORT_LEVELS:
+        allowed = ", ".join(sorted(REASONING_EFFORT_LEVELS))
+        raise ValueError(f"Unsupported reasoning_effort {value!r}; expected one of: {allowed}")
+    return level
+
+
+def _usage_value(usage: Any, name: str) -> int:
+    """Read an integer usage field from SDK objects or dictionaries."""
+    if usage is None:
+        return 0
+    value = usage.get(name, 0) if isinstance(usage, dict) else getattr(usage, name, 0)
+    return int(value or 0)
+
+
+def _usage_details_value(usage: Any, details_name: str, value_name: str) -> int:
+    """Read a nested usage detail from SDK objects or dictionaries."""
+    if usage is None:
+        return 0
+    details = usage.get(details_name) if isinstance(usage, dict) else getattr(usage, details_name, None)
+    return _usage_value(details, value_name)
+
+
+def _openai_chat_usage(usage: Any) -> TokenUsage | None:
+    """Normalize Chat Completions usage."""
+    if usage is None:
+        return None
+    prompt_tokens = _usage_value(usage, "prompt_tokens")
+    output_tokens = _usage_value(usage, "completion_tokens")
+    cache_read = _usage_details_value(usage, "prompt_tokens_details", "cached_tokens")
+    cache_write = _usage_details_value(usage, "prompt_tokens_details", "cache_write_tokens")
+    input_tokens = max(0, prompt_tokens - cache_read - cache_write)
+    return TokenUsage(
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        total_tokens=_usage_value(usage, "total_tokens") or prompt_tokens + output_tokens,
+        cached_input_tokens=cache_read,
+        cache_write_input_tokens=cache_write,
+    )
+
+
+def _responses_usage(usage: Any) -> TokenUsage | None:
+    """Normalize OpenAI Responses API usage."""
+    if usage is None:
+        return None
+    provider_input_tokens = _usage_value(usage, "input_tokens")
+    output_tokens = _usage_value(usage, "output_tokens")
+    cache_read = _usage_details_value(usage, "input_tokens_details", "cached_tokens")
+    input_tokens = max(0, provider_input_tokens - cache_read)
+    return TokenUsage(
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        total_tokens=_usage_value(usage, "total_tokens") or provider_input_tokens + output_tokens,
+        cached_input_tokens=cache_read,
+    )
+
+
+# Models already flagged for a missing output limit, so the warning fires once
+# per model/provider pair per process instead of on every request.
+_unknown_output_limit_warned: set[tuple[str, str | None]] = set()
+
+
+def _warn_unknown_output_limit(model: str, provider_id: str | None = None) -> None:
+    """Warn once per model that no output-token limit is known.
+
+    The remediation differs by provider: most APIs accept a request without a
+    cap (the provider default applies), but Anthropic requires ``max_tokens``,
+    so requests there carry the ``DEFAULT_OUTPUT_LIMIT`` fallback instead.
+    """
+    key = (model, provider_id)
+    if key in _unknown_output_limit_warned:
+        return
+    _unknown_output_limit_warned.add(key)
+    if provider_id == "anthropic":
+        logger.warning(
+            "No output-token limit is known for model '%s'; Anthropic requires max_tokens, "
+            "so requests will carry the fallback of %d tokens. Set output_limit in the model's "
+            "config ([chat.model_config] or the provider profile) to choose a bound.",
+            model,
+            DEFAULT_OUTPUT_LIMIT,
+        )
+    else:
+        logger.warning(
+            "No output-token limit is known for model '%s'; requests will omit max_tokens "
+            "and the provider's own default applies. Set output_limit in the model's config "
+            "([chat.model_config] or the provider profile) to choose a bound.",
+            model,
+        )
+
+
+class BaseLLMClient(ABC):
+    """Base class for LLM clients."""
+
+    model: str  # Model name/identifier
+    # Underlying SDK client; its TIMEOUT_SUPPORT attribute gates timeout forwarding.
+    client: Any
+    # Configured per-request timeout, forwarded to non-streaming calls on
+    # providers with native timeout support (see _nonstreaming_request_timeout).
+    _request_timeout: float | None
+    reasoning_effort: str | None = None  # class-level default; __init__ normalizes configured values
+    reasoning_as_content: bool = False  # class-level default; __init__ stores configured value
+
+    def _configure_request_limits(
+        self,
+        *,
+        model_config: ModelConfig | None = None,
+        provider_id: str | None = None,
+    ) -> None:
+        """Configure model metadata used by the final request-size guard."""
+        self._model_config = model_config
+        self._provider_id = provider_id
+        self._request_limit_cache: dict[str, tuple[int, int]] = {}
+        self._context_overflow_callback: Any | None = None
+
+    def set_context_overflow_callback(self, callback: Any | None) -> None:
+        """Set a callback invoked when local request validation detects overflow."""
+        self._context_overflow_callback = callback
+
+    def _nonstreaming_request_timeout(self) -> float | None:
+        """Explicit per-request timeout for non-streaming native-timeout providers.
+
+        The Anthropic SDK refuses non-streaming requests whose ``max_tokens``
+        could exceed its default 10-minute budget unless the caller supplies an
+        explicit ``timeout``, so an unbounded-output request fails client-side
+        before anything is sent. Forwarding the configured request timeout
+        satisfies that guard and aligns the SDK deadline with the outer call
+        deadline; providers without native timeout support are left untouched.
+        """
+        if getattr(self.client, "TIMEOUT_SUPPORT", "unsupported") != "native":
+            return None
+        if self._request_timeout is not None and self._request_timeout > 0:
+            return self._request_timeout
+        return 600.0
+
+    def _default_output_limit(self, model: str) -> int | None:
+        """Output-token limit to send when the caller did not specify one.
+
+        Some providers (e.g. OpenRouter) preflight requests against credit
+        limits and assume worst-case output when the request carries no
+        limit, so known models always send their resolved limit. Models the
+        database does not know return ``None`` here: the request then carries
+        no cap instead of a silent ``DEFAULT_OUTPUT_LIMIT`` cutoff, and the
+        provider's own default applies.
+
+        Anthropic is the exception: its API requires ``max_tokens`` on every
+        request, and any-llm backfills its own 8192 when the field is unset —
+        a worse cutoff than a deliberate modern default. Unknown Anthropic
+        models therefore send ``DEFAULT_OUTPUT_LIMIT`` (32K) explicitly.
+        """
+        provider_id = getattr(self, "_provider_id", None)
+        resolved = resolve_model_output_limit(
+            model,
+            provider_id=provider_id,
+            model_config=getattr(self, "_model_config", None),
+        )
+        if resolved is None:
+            _warn_unknown_output_limit(model, provider_id)
+            if provider_id == "anthropic":
+                return DEFAULT_OUTPUT_LIMIT
+        return resolved
+
+    def _validate_request_size(
+        self,
+        messages: list[Message],
+        tools: list[Message] | None,
+        *,
+        model: str,
+        max_tokens: int | None = None,
+    ) -> None:
+        """Reject a known-oversized request before invoking a provider SDK."""
+        model_config = getattr(self, "_model_config", None)
+        configured_model = getattr(self, "model", None)
+        model_config_id = getattr(model_config, "model_id", None)
+        if (model_config_id and model_config_id != model) or (model != configured_model and model_config_id != model):
+            model_config = None
+        provider_id = getattr(self, "_provider_id", None)
+        limit_cache = getattr(self, "_request_limit_cache", {})
+        limits = limit_cache.get(model)
+        if limits is None:
+            limits = (
+                get_model_context_window(
+                    model,
+                    provider_id=provider_id,
+                    model_config=model_config,
+                ),
+                get_model_output_limit(
+                    model,
+                    provider_id=provider_id,
+                    model_config=model_config,
+                ),
+            )
+            limit_cache[model] = limits
+            self._request_limit_cache = limit_cache
+        context_window, configured_output = limits
+        requested_output = configured_output if max_tokens is None else max(0, int(max_tokens))
+        output_reserve = min(requested_output, context_window)
+        input_limit = max(context_window - output_reserve, 0)
+        input_tokens = estimate_request_tokens(messages, tools)
+        if input_tokens > input_limit:
+            error = ContextOverflowError(
+                input_tokens=input_tokens,
+                input_limit=input_limit,
+                context_window=context_window,
+                output_reserve=output_reserve,
+            )
+            callback = getattr(self, "_context_overflow_callback", None)
+            if callable(callback):
+                callback(error)
+            raise error
+
+    @abstractmethod
+    def chat(
+        self,
+        messages: list[Message],
+        tools: list[Message] | None = None,
+        stream_callback: Any | None = None,  # Callable[[str], None]
+        **kwargs,
+    ) -> LLMResponse:
+        """Send chat request and return response."""
+        pass
+
+    async def achat(
+        self,
+        messages: list[Message],
+        tools: list[Message] | None = None,
+        stream_callback: Any | None = None,
+        **kwargs: Any,
+    ) -> LLMResponse:
+        """Send chat asynchronously, adapting legacy synchronous clients."""
+        return await asyncio.to_thread(
+            self.chat,
+            messages,
+            tools,
+            stream_callback,
+            **kwargs,
+        )
+
+    async def aclose(self) -> None:  # noqa: B027
+        """Release resources held by the client.
+
+        Must be awaited on the event loop that served this client's requests,
+        before that loop is closed. Provider SDKs schedule transport cleanup
+        from ``__del__`` on whatever loop happens to be running at GC time,
+        which raises ``RuntimeError: Event loop is closed`` when the
+        connections belong to an earlier, already-closed loop. The default
+        implementation has nothing to release.
+        """
+
+
+async def _aclose_anyllm_provider(provider: Any) -> None:
+    """Close the SDK client held by an any-llm provider instance.
+
+    any-llm has no provider-level close API; each provider keeps its SDK
+    client (e.g. ``openai.AsyncOpenAI``) on a ``client`` attribute, and that
+    client owns the async HTTP transport. Closing is best-effort: a failing
+    close must never mask the outcome of the request the client served.
+    """
+    for candidate in (provider, getattr(provider, "client", None)):
+        if candidate is None:
+            continue
+        close = getattr(candidate, "aclose", None) or getattr(candidate, "close", None)
+        if not callable(close):
+            continue
+        try:
+            result = close()
+            if inspect.isawaitable(result):
+                await result
+        except Exception:
+            logger.debug("Failed to close LLM provider client", exc_info=True)
+        return
+
+
+class _StreamRouter:
+    """Route streamed deltas to the content and reasoning callbacks.
+
+    When a reasoning callback is present, ``<think>`` tags embedded in the
+    content stream are split out and routed to it, so the content callback only
+    ever receives user-visible text. Without a reasoning callback the legacy
+    behavior is preserved: content deltas pass through unchanged.
+    """
+
+    def __init__(self, content_callback: Any, reasoning_callback: Any | None = None) -> None:
+        self._content_callback = content_callback
+        # ``Any`` (not ``Any | None``) so calls under the splitter guard type-check.
+        self._reasoning_callback: Any = reasoning_callback
+        self._splitter = _ThinkTagStreamSplitter() if reasoning_callback is not None else None
+
+    def content(self, delta: str) -> None:
+        """Route one provider content delta."""
+        if self._splitter is None:
+            self._content_callback(delta)
+            return
+        visible, thought = self._splitter.feed(delta)
+        if visible:
+            self._content_callback(visible)
+        if thought:
+            self._reasoning_callback(thought)
+
+    def reasoning(self, delta: str) -> None:
+        """Route one provider reasoning delta (no-op when unsupported)."""
+        if self._reasoning_callback is not None:
+            self._reasoning_callback(delta)
+
+    def flush(self) -> None:
+        """Emit text held back for partial-tag resolution at end of stream."""
+        if self._splitter is None:
+            return
+        visible, thought = self._splitter.flush()
+        if visible:
+            self._content_callback(visible)
+        if thought:
+            self._reasoning_callback(thought)
+
+
+class AnyLLMClient(BaseLLMClient):
+    """Completion client for any provider supported by any-llm."""
+
+    def __init__(
+        self,
+        provider: str,
+        base_url: str | None,
+        api_key: str | None,
+        model: str,
+        model_config: ModelConfig | None = None,
+        extra_headers: dict[str, str] | None = None,
+        request_timeout: float | None = None,
+        reasoning_effort: str | None = None,
+        reasoning_as_content: bool = False,
+    ):
+        from any_llm import AnyLLM
+
+        client_options: dict[str, Any] = {"max_retries": 0} if provider in {"anthropic", "gmi", "openai"} else {}
+        # Always send the global AnkaLoop UA; user headers override it.
+        client_options["default_headers"] = default_headers(extra_headers)
+        self.client = AnyLLM.create(
+            provider,
+            api_key=api_key,
+            api_base=base_url,
+            **client_options,
+        )
+        self.provider = provider
+        self.model = model
+        self._request_timeout = request_timeout
+        self.reasoning_effort = normalize_reasoning_effort(reasoning_effort)
+        # Legacy mode: fold reasoning into content when a step has no visible
+        # content and flush reasoning-only steps into the content stream.
+        self.reasoning_as_content = reasoning_as_content
+        self._configure_request_limits(model_config=model_config, provider_id=provider)
+
+    async def aclose(self) -> None:
+        """Close the underlying any-llm provider's HTTP client."""
+        await _aclose_anyllm_provider(self.client)
+
+    def chat(
+        self,
+        messages: list[dict],
+        tools: list[dict] | None = None,
+        stream_callback: Any | None = None,
+        reasoning_callback: Any | None = None,
+        **kwargs,
+    ) -> LLMResponse:
+        model = kwargs.pop("model", self.model)
+        output_limits = (
+            kwargs.get("max_tokens"),
+            kwargs.get("max_completion_tokens"),
+            kwargs.get("max_output_tokens"),
+        )
+        self._validate_request_size(
+            messages,
+            tools,
+            model=model,
+            max_tokens=_largest_output_limit(output_limits),
+        )
+        if _largest_output_limit(output_limits) is None:
+            default_output = self._default_output_limit(model)
+            if default_output is not None:
+                kwargs["max_tokens"] = default_output
+        callback = stream_callback
+        stream = callback is not None
+        params: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "stream": stream,
+            "allow_running_loop": True,
+            **kwargs,
+        }
+        if not stream:
+            timeout = self._nonstreaming_request_timeout()
+            if timeout is not None:
+                params.setdefault("timeout", timeout)
+        if self.reasoning_effort is not None:
+            params.setdefault("reasoning_effort", self.reasoning_effort)
+        if tools:
+            params["tools"] = tools
+            params["tool_choice"] = "auto"
+
+        if stream:
+            assert callback is not None
+            # Streaming mode. In legacy mode (reasoning_as_content) the reasoning
+            # callback is unused and reasoning folds into the content stream.
+            router = _StreamRouter(callback, None if self.reasoning_as_content else reasoning_callback)
+            accumulated_content = []
+            accumulated_reasoning = []
+            tool_calls_chunks: dict[int, dict[str, Any]] = {}  # index -> accumulated chunk
+            finish_reason = None
+            usage = None
+
+            response = self.client.completion(**params)
+
+            for chunk in response:
+                chunk_usage = _response_field(chunk, "usage")
+                if chunk_usage is not None:
+                    usage = _openai_chat_usage(chunk_usage)
+                # Some APIs (e.g., DeepSeek) may return chunks with empty choices
+                choices = _response_field(chunk, "choices")
+                if not choices:
+                    continue
+                delta = _response_field(choices[0], "delta")
+                # Only the terminal chunk carries a finish reason; keep it once
+                # seen so trailing metadata chunks cannot blank it out.
+                chunk_finish_reason = _response_field(choices[0], "finish_reason")
+                if chunk_finish_reason:
+                    finish_reason = chunk_finish_reason
+
+                # Handle content
+                delta_content = _response_field(delta, "content")
+                if delta_content:
+                    router.content(delta_content)
+                    accumulated_content.append(delta_content)
+
+                # Handle thinking (if present in specific fields)
+                delta_reasoning = _reasoning_content(delta)
+                if delta_reasoning:
+                    router.reasoning(delta_reasoning)
+                    accumulated_reasoning.append(delta_reasoning)
+
+                # Handle tool calls (accumulate them)
+                delta_tool_calls = _response_field(delta, "tool_calls")
+                if delta_tool_calls:
+                    for tc in delta_tool_calls:
+                        idx = _response_field(tc, "index", 0)
+                        if idx not in tool_calls_chunks:
+                            tool_calls_chunks[idx] = {"id": "", "name": "", "arguments": "", "extra_content": None}
+
+                        tool_call_id = _response_field(tc, "id")
+                        if tool_call_id:
+                            tool_calls_chunks[idx]["id"] += tool_call_id
+                        function = _response_field(tc, "function")
+                        if function:
+                            name = _response_field(function, "name")
+                            arguments = _response_field(function, "arguments")
+                            if name:
+                                tool_calls_chunks[idx]["name"] += name
+                            if arguments:
+                                tool_calls_chunks[idx]["arguments"] += arguments
+                        extra_content = _extra_content(tc)
+                        if extra_content is not None:
+                            tool_calls_chunks[idx]["extra_content"] = extra_content
+
+            if finish_reason is None:
+                # Dropped connection, proxy timeout, or provider abort: the
+                # accumulated text is partial and must not become the answer.
+                raise IncompleteStreamError()
+
+            router.flush()
+
+            # Reconstruct full response
+            content = "".join(accumulated_content) if accumulated_content else None
+            reasoning_text = "".join(accumulated_reasoning) if accumulated_reasoning else None
+
+            tool_calls = []
+            if tool_calls_chunks:
+                for idx in sorted(tool_calls_chunks.keys()):
+                    tc = tool_calls_chunks[idx]
+                    tool_call: dict[str, Any] = {"id": tc["id"], "name": tc["name"], "arguments": tc["arguments"]}
+                    if tc.get("extra_content"):
+                        tool_call["extra_content"] = tc["extra_content"]
+                    tool_calls.append(tool_call)
+
+            if self.reasoning_as_content and reasoning_text and not content and not tool_calls:
+                callback(reasoning_text)
+
+            thinking, content = _split_response_content(
+                content,
+                reasoning_text,
+                allow_reasoning_as_content=self.reasoning_as_content and not tool_calls,
+            )
+
+            return LLMResponse(
+                content=content,
+                tool_calls=tool_calls if tool_calls else None,
+                stop_reason=finish_reason,
+                thinking=thinking,
+                usage=usage,
+            )
+
+        else:
+            resp = self.client.completion(**params)
+            first_choice = _first_chat_choice(resp)
+            msg = _response_field(first_choice, "message")
+            if msg is None:
+                raise ValueError("Provider returned a chat completion choice without a message.")
+
+            tool_calls = None
+            message_tool_calls = _response_field(msg, "tool_calls")
+            if message_tool_calls:
+                tool_calls = [
+                    (
+                        {
+                            "id": _response_field(tc, "id"),
+                            "name": _response_field(_response_field(tc, "function"), "name"),
+                            "arguments": _response_field(_response_field(tc, "function"), "arguments", "{}"),
+                        }
+                        | ({"extra_content": extra} if (extra := _extra_content(tc)) else {})
+                    )
+                    for tc in message_tool_calls
+                ]
+
+            # Extract thinking content
+            thinking, content = _split_response_content(
+                _response_field(msg, "content"),
+                _reasoning_content(msg),
+                allow_reasoning_as_content=self.reasoning_as_content and tool_calls is None,
+            )
+
+            return LLMResponse(
+                content=content,
+                tool_calls=tool_calls,
+                stop_reason=_response_field(first_choice, "finish_reason"),
+                thinking=thinking,
+                usage=_openai_chat_usage(_response_field(resp, "usage")),
+            )
+
+    async def achat(
+        self,
+        messages: list[dict],
+        tools: list[dict] | None = None,
+        stream_callback: Any | None = None,
+        reasoning_callback: Any | None = None,
+        **kwargs: Any,
+    ) -> LLMResponse:
+        """Send a cancellable asynchronous completion request."""
+        model = kwargs.pop("model", self.model)
+        output_limits = (
+            kwargs.get("max_tokens"),
+            kwargs.get("max_completion_tokens"),
+            kwargs.get("max_output_tokens"),
+        )
+        self._validate_request_size(
+            messages,
+            tools,
+            model=model,
+            max_tokens=_largest_output_limit(output_limits),
+        )
+        if _largest_output_limit(output_limits) is None:
+            default_output = self._default_output_limit(model)
+            if default_output is not None:
+                kwargs["max_tokens"] = default_output
+        params: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "stream": stream_callback is not None,
+            **kwargs,
+        }
+        if stream_callback is None:
+            timeout = self._nonstreaming_request_timeout()
+            if timeout is not None:
+                params.setdefault("timeout", timeout)
+        if self.reasoning_effort is not None:
+            params.setdefault("reasoning_effort", self.reasoning_effort)
+        if tools:
+            params["tools"] = tools
+            params["tool_choice"] = "auto"
+
+        if stream_callback is None:
+            response = await self.client.acompletion(**params)
+            first_choice = _first_chat_choice(response)
+            message = _response_field(first_choice, "message")
+            if message is None:
+                raise ValueError("Provider returned a chat completion choice without a message.")
+            message_tool_calls = _response_field(message, "tool_calls")
+            tool_calls = None
+            if message_tool_calls:
+                tool_calls = [
+                    (
+                        {
+                            "id": _response_field(call, "id"),
+                            "name": _response_field(_response_field(call, "function"), "name"),
+                            "arguments": _response_field(
+                                _response_field(call, "function"),
+                                "arguments",
+                                "{}",
+                            ),
+                        }
+                        | ({"extra_content": extra} if (extra := _extra_content(call)) else {})
+                    )
+                    for call in message_tool_calls
+                ]
+            thinking, content = _split_response_content(
+                _response_field(message, "content"),
+                _reasoning_content(message),
+                allow_reasoning_as_content=self.reasoning_as_content and tool_calls is None,
+            )
+            return LLMResponse(
+                content=content,
+                tool_calls=tool_calls,
+                stop_reason=_response_field(first_choice, "finish_reason"),
+                thinking=thinking,
+                usage=_openai_chat_usage(_response_field(response, "usage")),
+            )
+
+        router = _StreamRouter(stream_callback, None if self.reasoning_as_content else reasoning_callback)
+        accumulated_content: list[str] = []
+        accumulated_reasoning: list[str] = []
+        tool_call_chunks: dict[int, dict[str, Any]] = {}
+        finish_reason = None
+        usage = None
+        response_stream = await self.client.acompletion(**params)
+        async for chunk in response_stream:
+            chunk_usage = _response_field(chunk, "usage")
+            if chunk_usage is not None:
+                usage = _openai_chat_usage(chunk_usage)
+            choices = _response_field(chunk, "choices")
+            if not choices:
+                continue
+            delta = _response_field(choices[0], "delta")
+            # Only the terminal chunk carries a finish reason; keep it once
+            # seen so trailing metadata chunks cannot blank it out.
+            chunk_finish_reason = _response_field(choices[0], "finish_reason")
+            if chunk_finish_reason:
+                finish_reason = chunk_finish_reason
+            content = _response_field(delta, "content")
+            if content:
+                router.content(content)
+                accumulated_content.append(content)
+            reasoning = _reasoning_content(delta)
+            if reasoning:
+                router.reasoning(reasoning)
+                accumulated_reasoning.append(reasoning)
+            for call in _response_field(delta, "tool_calls", []) or []:
+                index = _response_field(call, "index", 0)
+                current = tool_call_chunks.setdefault(
+                    index,
+                    {"id": "", "name": "", "arguments": "", "extra_content": None},
+                )
+                current["id"] += _response_field(call, "id", "") or ""
+                function = _response_field(call, "function")
+                if function:
+                    current["name"] += _response_field(function, "name", "") or ""
+                    current["arguments"] += _response_field(function, "arguments", "") or ""
+                extra = _extra_content(call)
+                if extra is not None:
+                    current["extra_content"] = extra
+
+        if finish_reason is None:
+            # Dropped connection, proxy timeout, or provider abort: the
+            # accumulated text is partial and must not become the answer.
+            raise IncompleteStreamError()
+
+        router.flush()
+
+        content_text = "".join(accumulated_content) or None
+        reasoning_text = "".join(accumulated_reasoning) or None
+        tool_calls = [
+            ({k: v for k, v in chunk.items() if k != "extra_content" or v})
+            for chunk in (tool_call_chunks[index] for index in sorted(tool_call_chunks))
+        ] or None
+        if self.reasoning_as_content and reasoning_text and not content_text and not tool_calls:
+            stream_callback(reasoning_text)
+        thinking, content_text = _split_response_content(
+            content_text,
+            reasoning_text,
+            allow_reasoning_as_content=self.reasoning_as_content and tool_calls is None,
+        )
+        return LLMResponse(
+            content=content_text,
+            tool_calls=tool_calls,
+            stop_reason=finish_reason,
+            thinking=thinking,
+            usage=usage,
+        )
+
+
+class OpenAIClient(AnyLLMClient):
+    """Backward-compatible OpenAI completion client."""
+
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str | None,
+        model: str,
+        model_config: ModelConfig | None = None,
+        extra_headers: dict[str, str] | None = None,
+        request_timeout: float | None = None,
+        reasoning_effort: str | None = None,
+        reasoning_as_content: bool = False,
+    ):
+        super().__init__(
+            "openai",
+            base_url,
+            api_key,
+            model,
+            model_config,
+            extra_headers,
+            request_timeout,
+            reasoning_effort,
+            reasoning_as_content,
+        )
+
+
+class AnthropicClient(AnyLLMClient):
+    """Backward-compatible Anthropic completion client."""
+
+    def __init__(
+        self,
+        api_key: str | None,
+        model: str,
+        base_url: str | None = None,
+        model_config: ModelConfig | None = None,
+        extra_headers: dict[str, str] | None = None,
+        request_timeout: float | None = None,
+        reasoning_effort: str | None = None,
+        reasoning_as_content: bool = False,
+    ):
+        super().__init__(
+            "anthropic",
+            base_url,
+            api_key,
+            model,
+            model_config,
+            extra_headers,
+            request_timeout,
+            reasoning_effort,
+            reasoning_as_content,
+        )
+
+
+class OpenAIResponsesClient(BaseLLMClient):
+    """OpenAI Responses API client backed by any-llm."""
+
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str | None,
+        model: str,
+        model_config: ModelConfig | None = None,
+        extra_headers: dict[str, str] | None = None,
+        request_timeout: float | None = None,
+        reasoning_effort: str | None = None,
+        reasoning_as_content: bool = False,
+    ):
+        from any_llm import AnyLLM
+
+        client_options: dict[str, Any] = {"max_retries": 0}
+        # Always send the global AnkaLoop UA; user headers override it.
+        client_options["default_headers"] = default_headers(extra_headers)
+        self.client = AnyLLM.create(
+            "openai",
+            api_key=api_key,
+            api_base=base_url,
+            **client_options,
+        )
+        self.model = model
+        self._request_timeout = request_timeout
+        self.reasoning_effort = normalize_reasoning_effort(reasoning_effort)
+        # Stored for interface uniformity; this client never folded reasoning
+        # into content, so there is no legacy behavior to preserve here.
+        self.reasoning_as_content = reasoning_as_content
+        self._configure_request_limits(model_config=model_config, provider_id="openai")
+
+    async def aclose(self) -> None:
+        """Close the underlying any-llm provider's HTTP client."""
+        await _aclose_anyllm_provider(self.client)
+
+    def chat(
+        self,
+        messages: list[Message],
+        tools: list[Message] | None = None,
+        stream_callback: Any | None = None,
+        reasoning_callback: Any | None = None,
+        **kwargs,
+    ) -> LLMResponse:
+        # Convert tools to Responses API format
+        resp_tools = None
+        if tools:
+            resp_tools = [
+                {
+                    "type": "function",
+                    "name": t["function"]["name"],
+                    "description": t["function"].get("description", ""),
+                    "parameters": t["function"].get("parameters", {}),
+                }
+                for t in tools
+            ]
+
+        model = kwargs.pop("model", self.model)
+        max_tokens = kwargs.pop("max_tokens", None)
+        output_limit = _largest_output_limit((max_tokens, kwargs.get("max_output_tokens")))
+        self._validate_request_size(
+            messages,
+            tools,
+            model=model,
+            max_tokens=output_limit,
+        )
+        if output_limit is None:
+            max_tokens = self._default_output_limit(model)
+        params: dict[str, Any] = {
+            "model": model,
+            "input_data": cast(Any, self._convert_messages(messages)),
+            "tools": resp_tools,
+            "allow_running_loop": True,
+            **kwargs,
+        }
+        if self.reasoning_effort is not None:
+            params.setdefault("reasoning", {"effort": self.reasoning_effort})
+        if max_tokens is not None:
+            params["max_output_tokens"] = max_tokens
+        if stream_callback is None:
+            timeout = self._nonstreaming_request_timeout()
+            if timeout is not None:
+                params.setdefault("timeout", timeout)
+
+        if stream_callback:
+            completed_response = None
+            for event in self.client.responses(stream=True, **params):
+                event_type = _response_field(event, "type")
+                if event_type == "response.output_text.delta":
+                    delta = _response_field(event, "delta")
+                    if delta:
+                        stream_callback(delta)
+                elif event_type in {"response.reasoning_summary_text.delta", "response.reasoning_text.delta"}:
+                    delta = _response_field(event, "delta")
+                    if delta and reasoning_callback is not None:
+                        reasoning_callback(delta)
+                elif event_type == "response.completed":
+                    completed_response = _response_field(event, "response")
+            if completed_response is None:
+                # The stream ended without a terminal event (dropped or aborted).
+                raise IncompleteStreamError()
+            return self._parse_response(completed_response)
+
+        resp = self.client.responses(**params)
+        return self._parse_response(resp)
+
+    async def achat(
+        self,
+        messages: list[Message],
+        tools: list[Message] | None = None,
+        stream_callback: Any | None = None,
+        reasoning_callback: Any | None = None,
+        **kwargs: Any,
+    ) -> LLMResponse:
+        """Send a cancellable asynchronous Responses API request."""
+        response_tools = None
+        if tools:
+            response_tools = [
+                {
+                    "type": "function",
+                    "name": tool["function"]["name"],
+                    "description": tool["function"].get("description", ""),
+                    "parameters": tool["function"].get("parameters", {}),
+                }
+                for tool in tools
+            ]
+        model = kwargs.pop("model", self.model)
+        max_tokens = kwargs.pop("max_tokens", None)
+        output_limit = _largest_output_limit((max_tokens, kwargs.get("max_output_tokens")))
+        self._validate_request_size(
+            messages,
+            tools,
+            model=model,
+            max_tokens=output_limit,
+        )
+        if output_limit is None:
+            max_tokens = self._default_output_limit(model)
+        params: dict[str, Any] = {
+            "model": model,
+            "input_data": cast(Any, self._convert_messages(messages)),
+            "tools": response_tools,
+            **kwargs,
+        }
+        if self.reasoning_effort is not None:
+            params.setdefault("reasoning", {"effort": self.reasoning_effort})
+        if max_tokens is not None:
+            params["max_output_tokens"] = max_tokens
+        if stream_callback is None:
+            timeout = self._nonstreaming_request_timeout()
+            if timeout is not None:
+                params.setdefault("timeout", timeout)
+            return self._parse_response(await self.client.aresponses(**params))
+
+        completed_response = None
+        events = await self.client.aresponses(stream=True, **params)
+        async for event in events:
+            event_type = _response_field(event, "type")
+            if event_type == "response.output_text.delta":
+                delta = _response_field(event, "delta")
+                if delta:
+                    stream_callback(delta)
+            elif event_type in {"response.reasoning_summary_text.delta", "response.reasoning_text.delta"}:
+                delta = _response_field(event, "delta")
+                if delta and reasoning_callback is not None:
+                    reasoning_callback(delta)
+            elif event_type == "response.completed":
+                completed_response = _response_field(event, "response")
+        if completed_response is None:
+            # The stream ended without a terminal event (dropped or aborted).
+            raise IncompleteStreamError()
+        return self._parse_response(completed_response)
+
+    @staticmethod
+    def _convert_messages(messages: list[Message]) -> list[Message]:
+        """Convert AnkaLoop Chat Completions history to Responses input items."""
+        converted: list[Message] = []
+        for message in messages:
+            role = message.get("role")
+            if role == "tool":
+                converted.append(
+                    {
+                        "type": "function_call_output",
+                        "call_id": message.get("tool_call_id"),
+                        "output": message.get("content", ""),
+                    }
+                )
+                continue
+
+            message_tool_calls = message.get("tool_calls")
+            if role == "assistant" and message_tool_calls:
+                if message.get("content"):
+                    converted.append({"role": "assistant", "content": message["content"]})
+                for tool_call in message_tool_calls:
+                    function = tool_call.get("function", {})
+                    converted.append(
+                        {
+                            "type": "function_call",
+                            "call_id": tool_call.get("id"),
+                            "name": function.get("name"),
+                            "arguments": function.get("arguments", "{}"),
+                        }
+                    )
+                continue
+
+            converted.append({"role": role, "content": message.get("content", "")})
+        return converted
+
+    @staticmethod
+    def _parse_response(resp: Any) -> LLMResponse:
+        """Normalize an any-llm Responses result."""
+
+        # Parse response
+        content_parts = []
+        reasoning_parts = []
+        tool_calls = []
+
+        for item in _response_field(resp, "output", []):
+            if _response_field(item, "type") == "message":
+                for block in _response_field(item, "content", []):
+                    if _response_field(block, "type") == "output_text":
+                        content_parts.append(_response_field(block, "text", ""))
+            elif _response_field(item, "type") == "reasoning":
+                for block in _response_field(item, "summary", []) or []:
+                    if _response_field(block, "type") == "summary_text":
+                        reasoning_parts.append(_response_field(block, "text", ""))
+                for block in _response_field(item, "content", []) or []:
+                    if _response_field(block, "type") == "reasoning_text":
+                        reasoning_parts.append(_response_field(block, "text", ""))
+            elif _response_field(item, "type") == "function_call":
+                tool_calls.append(
+                    {
+                        "id": _response_field(item, "call_id"),
+                        "name": _response_field(item, "name"),
+                        "arguments": _response_field(item, "arguments", "{}"),
+                    }
+                )
+
+        reasoning_text = "\n".join(part for part in reasoning_parts if part)
+        return LLMResponse(
+            content="\n".join(content_parts) if content_parts else None,
+            tool_calls=tool_calls if tool_calls else None,
+            stop_reason=_response_field(resp, "stop_reason") or _response_field(resp, "status"),
+            thinking=reasoning_text or None,
+            usage=_responses_usage(_response_field(resp, "usage")),
+        )
+
+
+def _resolve_config_api_key(cfg: ChatConfig | None) -> str | None:
+    """Resolve the configured API key, preferring ``api_key_command`` when set.
+
+    A failing command falls back to the static ``api_key`` when one is
+    configured; otherwise the error surfaces so misconfiguration is loud.
+    """
+    if cfg is None:
+        return None
+    if cfg.api_key_command:
+        try:
+            return resolve_api_key_command(cfg.api_key_command, ttl_seconds=cfg.api_key_command_ttl_seconds)
+        except ApiKeyCommandError:
+            if cfg.api_key is None:
+                raise
+            logger.warning("api_key_command failed; falling back to static api_key", exc_info=True)
+    return cfg.api_key
+
+
+def _build_request_headers(
+    *,
+    base_url: str | None,
+    api_type: str | None,
+    extra_headers: dict[str, str] | None,
+    auth_header: str | None = None,
+    api_key: str | None = None,
+) -> dict[str, str] | None:
+    """Combine configured headers with automatic OpenRouter app attribution.
+
+    OpenRouter associates API usage with an app via the HTTP-Referer /
+    X-OpenRouter-Title headers (see https://openrouter.ai/docs/app-attribution).
+    When the target is an OpenRouter endpoint, inject defaults so AnkaLoop
+    usage is attributed to the project; explicit user headers always win.
+
+    When ``auth_header`` is configured (e.g. ``"Authorization: Bearer
+    {api_key}"``), it is rendered with the resolved key and overrides any
+    same-named entry from ``extra_headers``.
+    """
+    headers: dict[str, str] = dict(extra_headers) if extra_headers else {}
+    if auth_header:
+        name, value = format_auth_header(auth_header, api_key or "")
+        headers[name] = value
+    is_openrouter = bool(base_url and "openrouter.ai" in base_url) or api_type == "openrouter"
+    if is_openrouter:
+        headers.setdefault(
+            "HTTP-Referer",
+            os.environ.get("ANKA_APP_URL", "https://github.com/tao12345666333/ankaloop"),
+        )
+        headers.setdefault("X-OpenRouter-Title", os.environ.get("ANKA_APP_NAME", "AnkaLoop"))
+        categories = os.environ.get("ANKA_APP_CATEGORIES")
+        if categories is None:
+            headers.setdefault("X-OpenRouter-Categories", "personal-agent,cli-agent")
+        elif categories:
+            headers.setdefault("X-OpenRouter-Categories", categories)
+    return headers or None
+
+
+def create_llm_client(cfg: ChatConfig | None) -> BaseLLMClient:
+    """Create an any-llm client based on config.
+
+    api_type options:
+    - Any any-llm provider ID, such as "openai", "anthropic", or "gmi"
+    - "openai_responses": OpenAI Responses API
+    """
+    api_type = (cfg.api_type if cfg else None) or os.environ.get("ANKA_API_TYPE", "openai")
+    model = (cfg.model if cfg else None) or os.environ.get("ANKA_CHAT_MODEL") or "gpt-5.5"
+    model_config = cfg.model_config if cfg else None
+    if model_config and model_config.model_id and model_config.model_id != model:
+        model_config = None
+    config_api_key = _resolve_config_api_key(cfg)
+    auth_header = cfg.auth_header if cfg else None
+    request_timeout = cfg.request_timeout_seconds if cfg else None
+    reasoning_effort = (cfg.reasoning_effort if cfg else None) or os.environ.get("ANKA_REASONING_EFFORT")
+    reasoning_as_content = bool(cfg.reasoning_as_content) if cfg else False
+
+    if api_type == "openai_responses":
+        responses_base_url = (cfg.base_url if cfg else None) or os.environ.get(
+            "ANKA_OPENAI_BASE", "https://api.openai.com/v1"
+        )
+        api_key = config_api_key or os.environ.get("OPENAI_API_KEY")
+        return OpenAIResponsesClient(
+            base_url=responses_base_url,
+            api_key=api_key,
+            model=model,
+            model_config=model_config,
+            extra_headers=_build_request_headers(
+                base_url=responses_base_url,
+                api_type=api_type,
+                extra_headers=cfg.extra_headers if cfg else None,
+                auth_header=auth_header,
+                api_key=api_key,
+            ),
+            request_timeout=request_timeout,
+            reasoning_effort=reasoning_effort,
+            reasoning_as_content=reasoning_as_content,
+        )
+
+    base_url: str | None = cfg.base_url if cfg else None
+    if api_type == "openai":
+        base_url = base_url or os.environ.get("ANKA_OPENAI_BASE", "https://api.openai.com/v1")
+    api_key = config_api_key
+    if api_type == "openai":
+        api_key = api_key or os.environ.get("OPENAI_API_KEY")
+    elif api_type == "gmi":
+        api_key = api_key or os.environ.get("GMI_API_KEY") or os.environ.get("OPENAI_API_KEY")
+
+    if api_type == "openai":
+        assert base_url is not None
+        return OpenAIClient(
+            base_url=base_url,
+            api_key=api_key,
+            model=model,
+            model_config=model_config,
+            extra_headers=_build_request_headers(
+                base_url=base_url,
+                api_type=api_type,
+                extra_headers=cfg.extra_headers if cfg else None,
+                auth_header=auth_header,
+                api_key=api_key,
+            ),
+            request_timeout=request_timeout,
+            reasoning_effort=reasoning_effort,
+            reasoning_as_content=reasoning_as_content,
+        )
+    if api_type == "anthropic":
+        return AnthropicClient(
+            base_url=base_url,
+            api_key=api_key,
+            model=model,
+            model_config=model_config,
+            extra_headers=_build_request_headers(
+                base_url=base_url,
+                api_type=api_type,
+                extra_headers=cfg.extra_headers if cfg else None,
+                auth_header=auth_header,
+                api_key=api_key,
+            ),
+            request_timeout=request_timeout,
+            reasoning_effort=reasoning_effort,
+            reasoning_as_content=reasoning_as_content,
+        )
+    return AnyLLMClient(
+        provider=api_type,
+        base_url=base_url,
+        api_key=api_key,
+        model=model,
+        model_config=model_config,
+        extra_headers=_build_request_headers(
+            base_url=base_url,
+            api_type=api_type,
+            extra_headers=cfg.extra_headers if cfg else None,
+            auth_header=auth_header,
+            api_key=api_key,
+        ),
+        request_timeout=request_timeout,
+        reasoning_effort=reasoning_effort,
+        reasoning_as_content=reasoning_as_content,
+    )
