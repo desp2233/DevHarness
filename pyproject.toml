@@ -78,7 +78,7 @@ Repository = "https://github.com/desp2233/DevHarness"
 Issues = "https://github.com/desp2233/DevHarness/issues"
 
 [build-system]
-requires = ["hatchling>=1.25.0"]
+requires = ["hatchling>=1.33.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
