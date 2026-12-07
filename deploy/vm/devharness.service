@@ -1,0 +1,32 @@
+[Unit]
+Description=DevHarness coding-agent runtime (VM deployment with in-place self-restart)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/devharness/devharness.env
+Environment=DEVHARNESS_WORK_DIR=/opt/devharness/data
+Environment=DEVHARNESS_REPO_DIR=/opt/devharness/repo
+Environment=DEVHARNESS_VENV_DIR=/opt/devharness/venv
+Environment=DEVHARNESS_RUNTIME_DIR=/opt/devharness/run
+Environment=XDG_CONFIG_HOME=/opt/devharness/data/.config
+# Uncomment to make a fast-crashing child visible to systemd as a service
+# failure (see README "Notes / security"):
+# Environment=DEVHARNESS_VM_MIN_UPTIME=30
+ExecStart=/usr/local/bin/devharness-vm-supervisor
+# In-place restart without a systemd restart:
+#   systemctl kill --signal=SIGUSR1 devharness.service   (or just run devharness-vm-restart)
+Restart=always
+RestartSec=3
+TimeoutStopSec=30
+# All DevHarness state (repo, venv, work dir, config, runtime control files)
+# lives under /opt/devharness on the root ext4 filesystem — nothing is on tmpfs,
+# so a reboot loses nothing. The supervisor creates /opt/devharness/data and
+# /opt/devharness/run on start, so ReadWritePaths only needs /opt/devharness.
+ReadWritePaths=/opt/devharness
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

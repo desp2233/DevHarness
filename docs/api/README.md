@@ -1,10 +1,10 @@
-# AnkaLoop API Reference
+# DevHarness API Reference
 
 > **Version**: 1.0.0
 > **Base URL**: `http://localhost:8080/api/v1`
 > **OpenAPI Spec**: `/openapi.json`
 
-This document provides comprehensive API documentation for the AnkaLoop Server HTTP REST API, WebSocket API, and SSE event streams.
+This document provides comprehensive API documentation for the DevHarness Server HTTP REST API, WebSocket API, and SSE event streams.
 
 ## Table of Contents
 
@@ -54,7 +54,7 @@ Get server information and capabilities.
 **Response** `200 OK`:
 ```json
 {
-  "name": "ankaloop-server",
+  "name": "devharness-server",
   "version": "0.8.0",
   "protocol_version": "1.0",
   "capabilities": ["sessions", "streaming", "websocket", "sse", "tools", "agents"],
@@ -272,7 +272,7 @@ connections during long tool executions:
 Consumers should ignore unknown frame types. With keepalives, a bounded read timeout is safe: a
 silent gap longer than the keepalive interval means the connection is dead, not that the turn is
 still working. The Python client can also relax its side with two separate knobs on `HTTPClient`
-and `AnkaloopClient` (`WebSocketClient` streaming only): `stream_timeout` bounds the gap between
+and `DevHarnessClient` (`WebSocketClient` streaming only): `stream_timeout` bounds the gap between
 frames of streaming prompts, while `prompt_timeout` bounds the entire wait of non-streaming
 prompts until the turn completes. Both accept seconds, an `httpx.Timeout`, or `None` to wait
 indefinitely; prompt timeouts raise `StreamTimeoutError` (a `PromptError` subclass).
@@ -351,7 +351,7 @@ List available agents.
   "agents": [
     {
       "name": "default",
-      "description": "Default AnkaLoop agent with full capabilities",
+      "description": "Default DevHarness agent with full capabilities",
       "mode": "primary",
       "tools_count": 15
     },
@@ -374,7 +374,7 @@ Get details for a specific agent.
 ```json
 {
   "name": "default",
-  "description": "Default AnkaLoop agent with full capabilities",
+  "description": "Default DevHarness agent with full capabilities",
   "mode": "primary",
   "tools_count": 15,
   "system_prompt": "You are a helpful coding assistant...",
@@ -624,9 +624,9 @@ All errors follow this format:
 ### Python SDK
 
 ```python
-from ankaloop.client import AnkaloopClient
+from devharness.client import DevHarnessClient
 
-async with AnkaloopClient("http://localhost:8080") as client:
+async with DevHarnessClient("http://localhost:8080") as client:
     # Create session
     session = await client.create_session(cwd="/my/project")
 
@@ -641,7 +641,7 @@ async with AnkaloopClient("http://localhost:8080") as client:
 ### TypeScript/JavaScript
 
 ```typescript
-import type { paths, Session } from './types/ankaloop-api';
+import type { paths, Session } from './types/devharness-api';
 
 const response = await fetch('http://localhost:8080/api/v1/sessions', {
   method: 'POST',
@@ -700,4 +700,4 @@ allow_methods = ["*"]
 allow_headers = ["*"]
 ```
 
-To customize, edit `~/.config/ankaloop/config.toml`.
+To customize, edit `~/.config/devharness/config.toml`.

@@ -14,17 +14,17 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind, StatusCode
 
-from ankaloop import tracing
-from ankaloop.agent import Agent
-from ankaloop.application_services import ApplicationServices
-from ankaloop.config import TracingConfig, _decode_tracing, _encode_tracing
-from ankaloop.hooks import HookDecision, HookOutput
-from ankaloop.llm import LLMResponse, TokenUsage
-from ankaloop.multi_agent import AgentRegistry
-from ankaloop.runtime import TurnCancelledError
-from ankaloop.tools import ToolRegistry, create_default_tool_registry
-from ankaloop.tracing import content, provider
-from ankaloop.tracing import semconv as sc
+from devharness import tracing
+from devharness.agent import Agent
+from devharness.application_services import ApplicationServices
+from devharness.config import TracingConfig, _decode_tracing, _encode_tracing
+from devharness.hooks import HookDecision, HookOutput
+from devharness.llm import LLMResponse, TokenUsage
+from devharness.multi_agent import AgentRegistry
+from devharness.runtime import TurnCancelledError
+from devharness.tools import ToolRegistry, create_default_tool_registry
+from devharness.tracing import content, provider
+from devharness.tracing import semconv as sc
 
 # --- fixtures --------------------------------------------------------------
 
@@ -61,8 +61,8 @@ def _services() -> ApplicationServices:
 @pytest.fixture
 def agent(tmp_path) -> Agent:
     with (
-        patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-        patch("ankaloop.agent.load_config") as load,
+        patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+        patch("devharness.agent.load_config") as load,
     ):
         load.return_value = MagicMock()
         return Agent(session_id="trace-session", services=_services())
@@ -161,7 +161,7 @@ class TestSettings:
             headers={"x-api-key": "k"},
         )
         decoded = _decode_tracing(_encode_tracing(cfg))
-        # Compare by value: other tests reload ``ankaloop.config`` so class identity may differ.
+        # Compare by value: other tests reload ``devharness.config`` so class identity may differ.
         assert decoded is not None
         assert dataclasses.asdict(decoded) == dataclasses.asdict(cfg)
         assert _decode_tracing(None) is None
@@ -189,11 +189,11 @@ class TestSpanTree:
         assert first.attributes[sc.GEN_AI_USAGE_INPUT_TOKENS] == 14
         assert first.attributes[sc.GEN_AI_USAGE_OUTPUT_TOKENS] == 5
         assert first.attributes[sc.GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS] == 4
-        assert first.attributes[sc.ANKALOOP_CONTEXT_USAGE_ESTIMATED] is False
+        assert first.attributes[sc.DEVHARNESS_CONTEXT_USAGE_ESTIMATED] is False
         assert list(first.attributes[sc.GEN_AI_RESPONSE_FINISH_REASONS]) == ["tool_calls"]
-        assert list(first.attributes[sc.ANKALOOP_TOOLS_EXPOSED]) == ["bash"]
+        assert list(first.attributes[sc.DEVHARNESS_TOOLS_EXPOSED]) == ["bash"]
         # No usage from provider: estimated and flagged as such.
-        assert second.attributes[sc.ANKALOOP_CONTEXT_USAGE_ESTIMATED] is True
+        assert second.attributes[sc.DEVHARNESS_CONTEXT_USAGE_ESTIMATED] is True
         assert second.attributes[sc.GEN_AI_USAGE_INPUT_TOKENS] > 0
         assert list(second.attributes[sc.GEN_AI_RESPONSE_FINISH_REASONS]) == ["stop"]
         # Content capture is off by default.
@@ -204,10 +204,10 @@ class TestSpanTree:
         assert tool.attributes[sc.GEN_AI_TOOL_NAME] == "bash"
         assert tool.attributes[sc.GEN_AI_TOOL_CALL_ID] == "call_1"
         assert tool.attributes[sc.GEN_AI_TOOL_TYPE] == "function"
-        assert tool.attributes[sc.ANKALOOP_TOOL_OPERATION_ID] == "turn-1:call_1"
-        assert tool.attributes[sc.ANKALOOP_TOOL_RECOVERY_MODE] == "never_auto_retry"
-        assert tool.attributes[sc.ANKALOOP_TOOL_SUCCESS] is True
-        assert tool.attributes[sc.ANKALOOP_TOOL_RESULT_LENGTH] > 0
+        assert tool.attributes[sc.DEVHARNESS_TOOL_OPERATION_ID] == "turn-1:call_1"
+        assert tool.attributes[sc.DEVHARNESS_TOOL_RECOVERY_MODE] == "never_auto_retry"
+        assert tool.attributes[sc.DEVHARNESS_TOOL_SUCCESS] is True
+        assert tool.attributes[sc.DEVHARNESS_TOOL_RESULT_LENGTH] > 0
         assert sc.GEN_AI_TOOL_CALL_ARGUMENTS not in tool.attributes
         assert tool.status.status_code is StatusCode.UNSET
         # Timeline events are mirrored, chunks/usage are not.
@@ -221,24 +221,24 @@ class TestSpanTree:
     async def test_failed_tool_marks_span_error(self, agent, spans, tmp_path):
         await _run_tool_loop(agent, ToolThenAnswerLLM(command="exit 3"), tmp_path)
         (tool,) = _by_name(spans, "execute_tool ")
-        assert tool.attributes[sc.ANKALOOP_TOOL_SUCCESS] is False
+        assert tool.attributes[sc.DEVHARNESS_TOOL_SUCCESS] is False
         assert tool.status.status_code is StatusCode.ERROR
 
     @pytest.mark.asyncio
     async def test_hook_denied_tool_records_denied_by(self, agent, spans, tmp_path):
         deny = HookOutput(decision=HookDecision.DENY, decision_reason="nope")
-        with patch("ankaloop.agent.run_pre_tool_use_hooks", new=AsyncMock(return_value=deny)):
+        with patch("devharness.agent.run_pre_tool_use_hooks", new=AsyncMock(return_value=deny)):
             await _run_tool_loop(agent, ToolThenAnswerLLM(), tmp_path)
         (tool,) = _by_name(spans, "execute_tool ")
-        assert tool.attributes[sc.ANKALOOP_TOOL_DENIED_BY] == "hook"
-        assert tool.attributes[sc.ANKALOOP_TOOL_SUCCESS] is False
-        assert sc.ANKALOOP_TOOL_OPERATION_ID not in tool.attributes
+        assert tool.attributes[sc.DEVHARNESS_TOOL_DENIED_BY] == "hook"
+        assert tool.attributes[sc.DEVHARNESS_TOOL_SUCCESS] is False
+        assert sc.DEVHARNESS_TOOL_OPERATION_ID not in tool.attributes
         denied = [e for e in tool.events if e.name == "tool.denied"]
         assert denied and denied[0].attributes["reason"] == "nope"
 
     @pytest.mark.asyncio
     async def test_unknown_tool_denied_by_capability(self, agent, spans, tmp_path):
-        from ankaloop.agent import MaxStepsReached
+        from devharness.agent import MaxStepsReached
 
         class AlwaysUnknown:
             def chat(self, messages, **_kw):
@@ -253,12 +253,12 @@ class TestSpanTree:
             await _run_tool_loop(agent, AlwaysUnknown(), tmp_path)
         tools = _by_name(spans, "execute_tool ")
         assert tools
-        assert {t.attributes[sc.ANKALOOP_TOOL_DENIED_BY] for t in tools} == {"capability"}
+        assert {t.attributes[sc.DEVHARNESS_TOOL_DENIED_BY] for t in tools} == {"capability"}
 
     @pytest.mark.asyncio
     async def test_retry_keeps_one_chat_span_with_retry_event(self, agent, spans):
-        from ankaloop.config import ChatConfig
-        from ankaloop.llm import ProviderError, ProviderErrorKind
+        from devharness.config import ChatConfig
+        from devharness.llm import ProviderError, ProviderErrorKind
 
         class FlakyLLM:
             model = "flaky"
@@ -275,7 +275,7 @@ class TestSpanTree:
         cfg = ChatConfig()
         cfg.max_retries = 1
         cfg.retry_base_delay_seconds = 0
-        with patch("ankaloop.agent.asyncio.sleep", new=AsyncMock()):
+        with patch("devharness.agent.asyncio.sleep", new=AsyncMock()):
             resp = await agent._call_llm(FlakyLLM(), messages=[{"role": "user", "content": "x"}], cfg=cfg)
         assert resp.content == "ok"
 
@@ -286,8 +286,8 @@ class TestSpanTree:
 
     @pytest.mark.asyncio
     async def test_fatal_provider_error_sets_error_status(self, agent, spans):
-        from ankaloop.config import ChatConfig
-        from ankaloop.llm import ProviderError, ProviderErrorKind
+        from devharness.config import ChatConfig
+        from devharness.llm import ProviderError, ProviderErrorKind
 
         class BrokenLLM:
             model = "broken"
@@ -325,11 +325,11 @@ class TestTurnSpan:
         assert turn.kind is SpanKind.SERVER
         assert turn.attributes[sc.GEN_AI_AGENT_NAME] == agent.name
         assert turn.attributes[sc.GEN_AI_CONVERSATION_ID] == "trace-session"
-        assert turn.attributes[sc.ANKALOOP_TURN_ID] == handle.id
-        assert turn.attributes[sc.ANKALOOP_SOURCE] == "agent"
-        assert turn.attributes[sc.ANKALOOP_TURN_PRIORITY] == "normal"
-        assert turn.attributes[sc.ANKALOOP_TURN_QUEUE_WAIT_MS] >= 0
-        assert turn.attributes[sc.ANKALOOP_TURN_STEPS] == 0
+        assert turn.attributes[sc.DEVHARNESS_TURN_ID] == handle.id
+        assert turn.attributes[sc.DEVHARNESS_SOURCE] == "agent"
+        assert turn.attributes[sc.DEVHARNESS_TURN_PRIORITY] == "normal"
+        assert turn.attributes[sc.DEVHARNESS_TURN_QUEUE_WAIT_MS] >= 0
+        assert turn.attributes[sc.DEVHARNESS_TURN_STEPS] == 0
 
         trace_id = format(turn.context.trace_id, "032x")
         assert handle.trace_id == trace_id
@@ -372,7 +372,7 @@ class TestTurnSpan:
             await handle.wait()
 
         (turn,) = _by_name(spans, "invoke_agent ")
-        assert turn.attributes[sc.ANKALOOP_CANCELLED] is True
+        assert turn.attributes[sc.DEVHARNESS_CANCELLED] is True
         assert turn.status.status_code is StatusCode.UNSET
 
     @pytest.mark.asyncio
@@ -389,12 +389,12 @@ class TestTurnSpan:
     async def test_task_attributes_flow_into_turn_span(self, agent, spans):
         agent.turn_service.process_message = AsyncMock(return_value="done")  # type: ignore[method-assign]
         agent.execution_context["source"] = "task"
-        agent.execution_context["trace_attributes"] = {sc.ANKALOOP_TASK_ID: "task-9"}
+        agent.execution_context["trace_attributes"] = {sc.DEVHARNESS_TASK_ID: "task-9"}
         handle = await agent.submit("hello", stream=False)
         await handle.wait()
         (turn,) = _by_name(spans, "invoke_agent ")
-        assert turn.attributes[sc.ANKALOOP_SOURCE] == "task"
-        assert turn.attributes[sc.ANKALOOP_TASK_ID] == "task-9"
+        assert turn.attributes[sc.DEVHARNESS_SOURCE] == "task"
+        assert turn.attributes[sc.DEVHARNESS_TASK_ID] == "task-9"
 
 
 class TestPropagation:
@@ -406,7 +406,7 @@ class TestPropagation:
         assert env["TRACEPARENT"].startswith(f"00-{ctx.trace_id:032x}-{ctx.span_id:016x}-")
 
     def test_hooks_manager_env_includes_traceparent(self, spans, tmp_path):
-        from ankaloop.hooks import HookInput, HooksManager
+        from devharness.hooks import HookInput, HooksManager
 
         manager = HooksManager(project_dir=tmp_path)
         manager._loaded = True
@@ -429,7 +429,7 @@ class TestPropagation:
 
     @pytest.mark.asyncio
     async def test_hook_span_records_decision(self, spans, tmp_path):
-        from ankaloop.hooks import HookConfig, HookEvent, HookHandler, HookInput, HooksManager
+        from devharness.hooks import HookConfig, HookEvent, HookHandler, HookInput, HooksManager
 
         manager = HooksManager(project_dir=tmp_path)
         manager._loaded = True
@@ -442,10 +442,10 @@ class TestPropagation:
             tool_name="bash",
         )
         assert output.decision is HookDecision.DENY
-        (span,) = _by_name(spans, "ankaloop.hook ")
-        assert span.name == "ankaloop.hook PreToolUse"
-        assert span.attributes[sc.ANKALOOP_HOOK_DECISION] == "deny"
-        assert span.attributes[sc.ANKALOOP_HOOK_HANDLER_COUNT] == 1
+        (span,) = _by_name(spans, "devharness.hook ")
+        assert span.name == "devharness.hook PreToolUse"
+        assert span.attributes[sc.DEVHARNESS_HOOK_DECISION] == "deny"
+        assert span.attributes[sc.DEVHARNESS_HOOK_HANDLER_COUNT] == 1
 
     def test_http_prompt_joins_inbound_traceparent_and_returns_trace_id(self, spans, tmp_path):
         """An HTTP caller's traceparent must reach the turn and come back as ``trace_id``."""
@@ -453,8 +453,8 @@ class TestPropagation:
 
         from fastapi.testclient import TestClient
 
-        from ankaloop.server import ServerConfig, create_app
-        from ankaloop.server.session_manager import get_session_manager
+        from devharness.server import ServerConfig, create_app
+        from devharness.server.session_manager import get_session_manager
 
         client = TestClient(create_app(ServerConfig(host="127.0.0.1", port=8080, max_sessions=2)))
         session_id = client.post("/api/v1/sessions", json={"cwd": str(tmp_path)}).json()["id"]
@@ -470,7 +470,7 @@ class TestPropagation:
         assert response.json()["trace_id"] == inbound_trace
         (turn,) = _by_name(spans, "invoke_agent ")
         assert format(turn.context.trace_id, "032x") == inbound_trace
-        assert turn.attributes[sc.ANKALOOP_SOURCE] == "server"
+        assert turn.attributes[sc.DEVHARNESS_SOURCE] == "server"
         assert managed.agent.execution_context["source"] == "server"
 
 
@@ -557,7 +557,7 @@ class TestDisabled:
             assert tracing.capture_carrier() == {}
 
     def test_coerce_attribute(self):
-        from ankaloop.tracing.spans import coerce_attribute
+        from devharness.tracing.spans import coerce_attribute
 
         assert coerce_attribute(["a", "b"]) == ["a", "b"]
         assert coerce_attribute([1, 2.5]) == [1, 2.5]

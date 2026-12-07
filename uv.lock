@@ -21,7 +21,7 @@ wheels = [
 ]
 
 [[package]]
-name = "ankaloop"
+name = "devharness"
 version = "0.18.8"
 source = { editable = "." }
 dependencies = [

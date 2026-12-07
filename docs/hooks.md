@@ -1,6 +1,6 @@
-# AnkaLoop Hooks System
+# DevHarness Hooks System
 
-The AnkaLoop Hooks system allows you to extend and customize agent behavior through external commands or Python scripts. Inspired by [Claude Code's hooks system](https://code.claude.com/docs/en/hooks), it provides a flexible way to:
+The DevHarness Hooks system allows you to extend and customize agent behavior through external commands or Python scripts. Inspired by [Claude Code's hooks system](https://code.claude.com/docs/en/hooks), it provides a flexible way to:
 
 - Validate and modify tool inputs before execution
 - Process and modify tool outputs after execution
@@ -12,8 +12,8 @@ The AnkaLoop Hooks system allows you to extend and customize agent behavior thro
 
 Hooks are configured via TOML or JSON files:
 
-- **Project-level**: `.ankaloop/hooks.toml` or `.ankaloop/hooks.json`
-- **User-level**: `~/.config/ankaloop/hooks.toml` or `~/.config/ankaloop/hooks.json`
+- **Project-level**: `.devharness/hooks.toml` or `.devharness/hooks.json`
+- **User-level**: `~/.config/devharness/hooks.toml` or `~/.config/devharness/hooks.json`
 
 Project-level hooks override user-level hooks.
 
@@ -53,7 +53,7 @@ timeout = 5
 [[hooks.PostToolUse.handlers]]
 matcher = "write_file"
 type = "command"
-command = "$ANKA_PROJECT_DIR/scripts/lint-file.sh"
+command = "$DEVHARNESS_PROJECT_DIR/scripts/lint-file.sh"
 timeout = 60
 ```
 
@@ -97,10 +97,10 @@ command = "./scripts/my-hook.sh"
 ```
 
 Environment variables available:
-- `$ANKA_PROJECT_DIR` - Project directory path
-- `$ANKA_SESSION_ID` - Current session ID
-- `$ANKA_HOOK_EVENT` - Hook event name
-- `$ANKA_TOOL_NAME` - Tool name (for tool-related events)
+- `$DEVHARNESS_PROJECT_DIR` - Project directory path
+- `$DEVHARNESS_SESSION_ID` - Current session ID
+- `$DEVHARNESS_HOOK_EVENT` - Hook event name
+- `$DEVHARNESS_TOOL_NAME` - Tool name (for tool-related events)
 
 ### Python Script Handlers
 
@@ -237,7 +237,7 @@ log_entry = {
     "tool_input": input_data.get("tool_input"),
 }
 
-log_file = Path("/tmp/ankaloop_tool_calls.log")
+log_file = Path("/tmp/devharness_tool_calls.log")
 with open(log_file, "a") as f:
     f.write(json.dumps(log_entry) + "\n")
 
@@ -272,7 +272,7 @@ The `matcher` field supports:
 ## Programmatic Usage
 
 ```python
-from ankaloop.hooks import (
+from devharness.hooks import (
     get_hooks_manager,
     run_pre_tool_use_hooks,
     run_post_tool_use_hooks,

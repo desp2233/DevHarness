@@ -7,27 +7,27 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from ankaloop.agent import SESSION_SAVE_MAX_ATTEMPTS, Agent, AgentExecutionError
-from ankaloop.compaction import CompactionResult, CompactionStrategy
-from ankaloop.config import AnkaloopConfig, ChatConfig, ContextConfig
-from ankaloop.hooks import HookOutput
-from ankaloop.runtime import TurnStatus
-from ankaloop.session_state import SessionState
-from ankaloop.session_store import SessionSaveError
-from ankaloop.tools import create_default_tool_registry
+from devharness.agent import SESSION_SAVE_MAX_ATTEMPTS, Agent, AgentExecutionError
+from devharness.compaction import CompactionResult, CompactionStrategy
+from devharness.config import DevHarnessConfig, ChatConfig, ContextConfig
+from devharness.hooks import HookOutput
+from devharness.runtime import TurnStatus
+from devharness.session_state import SessionState
+from devharness.session_store import SessionSaveError
+from devharness.tools import create_default_tool_registry
 
 
 @pytest.fixture(autouse=True)
 def _disable_best_effort_projections():
     with (
-        patch("ankaloop.agent.get_memory_manager"),
-        patch("ankaloop.agent.get_transcript_store"),
+        patch("devharness.agent.get_memory_manager"),
+        patch("devharness.agent.get_transcript_store"),
     ):
         yield
 
 
-def _config() -> AnkaloopConfig:
-    return AnkaloopConfig(
+def _config() -> DevHarnessConfig:
+    return DevHarnessConfig(
         servers={},
         chat=ChatConfig(model="glm-4.7"),
         context=ContextConfig(),
@@ -95,8 +95,8 @@ async def test_tool_loop_returns_ordered_canonical_message_delta(tmp_path):
             return SimpleNamespace(content="done", tool_calls=None, usage=None)
 
     with (
-        patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-        patch("ankaloop.agent.load_config", return_value=_config()),
+        patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+        patch("devharness.agent.load_config", return_value=_config()),
     ):
         agent = Agent(session_id="tool-delta")
         think = create_default_tool_registry(enable_task=False).get_tool("think")
@@ -126,13 +126,13 @@ async def test_tool_loop_returns_ordered_canonical_message_delta(tmp_path):
 @pytest.mark.asyncio
 async def test_completed_turn_persists_full_tool_evidence_and_restarts(tmp_path):
     with (
-        patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-        patch("ankaloop.agent.load_config", return_value=_config()),
+        patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+        patch("devharness.agent.load_config", return_value=_config()),
         patch(
-            "ankaloop.agent.run_user_prompt_hooks",
+            "devharness.agent.run_user_prompt_hooks",
             new=AsyncMock(return_value=HookOutput()),
         ),
-        patch("ankaloop.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
+        patch("devharness.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
     ):
         agent = Agent(session_id="canonical")
         with (
@@ -180,11 +180,11 @@ def _answer_with(side_effect):
     """Mocked tool-building plus a tool loop that delegates to side_effect."""
     return (
         patch(
-            "ankaloop.agent.Agent._build_tools_and_registry",
+            "devharness.agent.Agent._build_tools_and_registry",
             new=AsyncMock(return_value=([], {})),
         ),
         patch(
-            "ankaloop.agent.Agent._run_with_tools",
+            "devharness.agent.Agent._run_with_tools",
             new=AsyncMock(side_effect=side_effect),
         ),
     )
@@ -195,13 +195,13 @@ async def test_recreated_process_adopts_persisted_state_before_turn(tmp_path):
     """A stale serving process self-heals at turn start: it adopts the store
     state, so the model sees the full history and the commit applies."""
     with (
-        patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-        patch("ankaloop.agent.load_config", return_value=_config()),
+        patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+        patch("devharness.agent.load_config", return_value=_config()),
         patch(
-            "ankaloop.agent.run_user_prompt_hooks",
+            "devharness.agent.run_user_prompt_hooks",
             new=AsyncMock(return_value=HookOutput()),
         ),
-        patch("ankaloop.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
+        patch("devharness.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
     ):
         stale = Agent(session_id="recreated")
         _commit_simple_turn(stale, "turn-1", "first", "one")
@@ -248,13 +248,13 @@ async def test_commit_rebases_when_store_advances_mid_turn(tmp_path):
     commit rebases its append-only delta onto the persisted turns instead of
     poisoning the session, and usage counters merge instead of resetting."""
     with (
-        patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-        patch("ankaloop.agent.load_config", return_value=_config()),
+        patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+        patch("devharness.agent.load_config", return_value=_config()),
         patch(
-            "ankaloop.agent.run_user_prompt_hooks",
+            "devharness.agent.run_user_prompt_hooks",
             new=AsyncMock(return_value=HookOutput()),
         ),
-        patch("ankaloop.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
+        patch("devharness.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
     ):
         stale = Agent(session_id="racy")
         _commit_simple_turn(stale, "turn-1", "first", "one")
@@ -308,13 +308,13 @@ async def test_commit_conflict_surfaces_when_store_diverges_mid_turn(tmp_path):
     reset by another process) is true divergence — the conflict must surface
     and the stale turn must not be resurrected onto the reset session."""
     with (
-        patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-        patch("ankaloop.agent.load_config", return_value=_config()),
+        patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+        patch("devharness.agent.load_config", return_value=_config()),
         patch(
-            "ankaloop.agent.run_user_prompt_hooks",
+            "devharness.agent.run_user_prompt_hooks",
             new=AsyncMock(return_value=HookOutput()),
         ),
-        patch("ankaloop.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
+        patch("devharness.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
     ):
         stale = Agent(session_id="diverged")
         _commit_simple_turn(stale, "turn-1", "first", "one")
@@ -344,13 +344,13 @@ async def test_commit_converges_when_store_advances_repeatedly_mid_turn(tmp_path
     between the first rebase and its save. The bounded retry loop rebases
     the original candidate onto the freshest state and the turn still lands."""
     with (
-        patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-        patch("ankaloop.agent.load_config", return_value=_config()),
+        patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+        patch("devharness.agent.load_config", return_value=_config()),
         patch(
-            "ankaloop.agent.run_user_prompt_hooks",
+            "devharness.agent.run_user_prompt_hooks",
             new=AsyncMock(return_value=HookOutput()),
         ),
-        patch("ankaloop.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
+        patch("devharness.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
     ):
         stale = Agent(session_id="double-race")
         _commit_simple_turn(stale, "turn-1", "first", "one")
@@ -408,13 +408,13 @@ async def test_commit_gives_up_after_bounded_rebase_attempts(tmp_path):
     conflict surfaces after SESSION_SAVE_MAX_ATTEMPTS saves — the retry loop
     must be bounded and must not resurrect the turn on the failed state."""
     with (
-        patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-        patch("ankaloop.agent.load_config", return_value=_config()),
+        patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+        patch("devharness.agent.load_config", return_value=_config()),
         patch(
-            "ankaloop.agent.run_user_prompt_hooks",
+            "devharness.agent.run_user_prompt_hooks",
             new=AsyncMock(return_value=HookOutput()),
         ),
-        patch("ankaloop.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
+        patch("devharness.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
     ):
         stale = Agent(session_id="endless-race")
         _commit_simple_turn(stale, "turn-1", "first", "one")
@@ -473,8 +473,8 @@ def test_sync_adopts_store_state_even_when_store_is_older(tmp_path):
     """A filesystem snapshot restore can roll the store back behind the
     process's committed revision; the store stays the source of truth."""
     with (
-        patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-        patch("ankaloop.agent.load_config", return_value=_config()),
+        patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+        patch("devharness.agent.load_config", return_value=_config()),
     ):
         agent = Agent(session_id="rolled-back")
         _commit_simple_turn(agent, "turn-1", "first", "one")
@@ -499,8 +499,8 @@ def test_sync_adopts_store_state_even_when_store_is_older(tmp_path):
     assert agent._session_state.revision == 1
 
 
-def _echo_config() -> AnkaloopConfig:
-    return AnkaloopConfig(
+def _echo_config() -> DevHarnessConfig:
+    return DevHarnessConfig(
         servers={},
         chat=ChatConfig(model="glm-4.7", requires_reasoning_echo=True),
         context=ContextConfig(),
@@ -534,15 +534,15 @@ class _ThinkingFakeLLM:
         return None
 
 
-async def _run_thinking_turn(tmp_path, config: AnkaloopConfig) -> Agent:
+async def _run_thinking_turn(tmp_path, config: DevHarnessConfig) -> Agent:
     with (
-        patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-        patch("ankaloop.agent.load_config", return_value=config),
+        patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+        patch("devharness.agent.load_config", return_value=config),
         patch(
-            "ankaloop.agent.run_user_prompt_hooks",
+            "devharness.agent.run_user_prompt_hooks",
             new=AsyncMock(return_value=HookOutput()),
         ),
-        patch("ankaloop.llm.create_llm_client", return_value=_ThinkingFakeLLM()),
+        patch("devharness.llm.create_llm_client", return_value=_ThinkingFakeLLM()),
     ):
         agent = Agent(session_id="reasoning")
         think = create_default_tool_registry(enable_task=False).get_tool("think")
@@ -590,13 +590,13 @@ async def test_reasoning_content_dropped_when_echo_disabled(tmp_path):
 @pytest.mark.asyncio
 async def test_failed_and_cancelled_turns_leave_committed_state_unchanged(tmp_path):
     with (
-        patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-        patch("ankaloop.agent.load_config", return_value=_config()),
+        patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+        patch("devharness.agent.load_config", return_value=_config()),
         patch(
-            "ankaloop.agent.run_user_prompt_hooks",
+            "devharness.agent.run_user_prompt_hooks",
             new=AsyncMock(return_value=HookOutput()),
         ),
-        patch("ankaloop.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
+        patch("devharness.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
     ):
         agent = Agent(session_id="rollback")
         agent._session_state.commit_turn(
@@ -628,7 +628,7 @@ async def test_failed_and_cancelled_turns_leave_committed_state_unchanged(tmp_pa
 
         with (
             patch(
-                "ankaloop.agent.run_user_prompt_hooks",
+                "devharness.agent.run_user_prompt_hooks",
                 new=AsyncMock(side_effect=RuntimeError("hook failed")),
             ),
             pytest.raises(RuntimeError, match="hook failed"),
@@ -663,13 +663,13 @@ async def test_failed_and_cancelled_turns_leave_committed_state_unchanged(tmp_pa
 @pytest.mark.asyncio
 async def test_save_failure_fails_turn_handle_without_advancing_memory(tmp_path):
     with (
-        patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-        patch("ankaloop.agent.load_config", return_value=_config()),
+        patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+        patch("devharness.agent.load_config", return_value=_config()),
         patch(
-            "ankaloop.agent.run_user_prompt_hooks",
+            "devharness.agent.run_user_prompt_hooks",
             new=AsyncMock(return_value=HookOutput()),
         ),
-        patch("ankaloop.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
+        patch("devharness.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
     ):
         agent = Agent(session_id="commit-failure")
         with (
@@ -725,16 +725,16 @@ async def test_checkpoint_restart_only_compacts_new_committed_prefix(tmp_path):
             )
 
     with (
-        patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-        patch("ankaloop.agent.load_config", return_value=_config()),
+        patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+        patch("devharness.agent.load_config", return_value=_config()),
         patch(
-            "ankaloop.agent.run_user_prompt_hooks",
+            "devharness.agent.run_user_prompt_hooks",
             new=AsyncMock(return_value=HookOutput()),
         ),
-        patch("ankaloop.agent.SmartCompactor", FakeCompactor),
-        patch("ankaloop.agent.estimate_request_tokens", return_value=100),
-        patch("ankaloop.agent.estimate_tokens", return_value=100),
-        patch("ankaloop.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
+        patch("devharness.agent.SmartCompactor", FakeCompactor),
+        patch("devharness.agent.estimate_request_tokens", return_value=100),
+        patch("devharness.agent.estimate_tokens", return_value=100),
+        patch("devharness.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
     ):
         agent = Agent(session_id="checkpoint-restart")
         for index in range(4):

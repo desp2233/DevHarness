@@ -1,5 +1,8 @@
+# DevHarness
+
+
 <p align="center">
-  <img src="assets/brand/ankaloop-wordmark.svg" alt="AnkaLoop" width="700">
+  <img src="assets/brand/devharness-wordmark.svg" alt="DevHarness" width="700">
 </p>
 
 <p align="center">
@@ -8,16 +11,13 @@
 </p>
 
 <p align="center">
-  <a href="https://pypi.org/project/ankaloop/"><img src="https://img.shields.io/pypi/v/ankaloop?label=PyPI&color=1488ff" alt="PyPI version"></a>
-  <a href="https://pypi.org/project/ankaloop/"><img src="https://img.shields.io/pypi/pyversions/ankaloop?color=0957f5" alt="Supported Python versions"></a>
-  <a href="https://github.com/tao12345666333/ankaloop/actions/workflows/ci.yml"><img src="https://github.com/tao12345666333/ankaloop/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://github.com/desp2233/DevHarness/actions/workflows/ci.yml"><img src="https://github.com/desp2233/DevHarness/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="https://opensource.org/licenses/Apache-2.0"><img src="https://img.shields.io/badge/license-Apache--2.0-22dff3" alt="Apache-2.0 license"></a>
-  <a href="https://github.com/tao12345666333/ankaloop/stargazers"><img src="https://img.shields.io/github/stars/tao12345666333/ankaloop?style=flat&color=1488ff" alt="GitHub stars"></a>
 </p>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
-  <a href="#why-ankaloop">Why AnkaLoop</a> ·
+  <a href="#why-devharness">Why DevHarness</a> ·
   <a href="#configuration">Configuration</a> ·
   <a href="docs/QUICK_START.md">Docs</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
@@ -25,18 +25,18 @@
 
 ---
 
-AnkaLoop is for developers who want a useful coding agent now—not another framework to assemble.
+DevHarness is for developers who want a useful coding agent now—not another framework to assemble.
 It combines a capable tool loop, persistent context, multi-agent delegation, skills, memory, MCP,
 hooks, and automation in one Python package that you can run locally or self-host.
 
 ```bash
-python -m pip install ankaloop
-# or: uv tool install ankaloop
-anka init
-anka
+python -m pip install -e .
+# or: uv tool install .
+devharness init
+devharness
 ```
 
-## Why AnkaLoop
+## Why DevHarness
 
 - **Useful on the first run** — read, search, edit, patch, and execute code with built-in tools.
 - **Persistent by design** — sessions, searchable history, project rules, and long-term memory
@@ -53,40 +53,40 @@ anka
 
 ## Quick start
 
-AnkaLoop requires **Python 3.11+** and credentials for a supported model provider.
+DevHarness requires **Python 3.11+** and credentials for a supported model provider.
 
 ### Install from PyPI
 
 ```bash
 # Install the latest stable release (with pip)
-python -m pip install ankaloop
+python -m pip install -e .
 
 # Or install with uv
-uv tool install ankaloop
+uv tool install .
 
 # Configure a provider, then start in the current project
-anka init
-anka
+devharness init
+devharness
 
 # Or run one task and exit
-anka --once "summarize this repository and suggest the next test to run"
+devharness --once "summarize this repository and suggest the next test to run"
 ```
 
-The package installs both `anka` (recommended) and `ankaloop` commands.
+The package installs both `devharness` (recommended) and `devharness` commands.
 
 ### Run without installing
 
 ```bash
-uvx ankaloop init
-uvx ankaloop
+uv run devharness init
+uv run devharness
 ```
 
 ### Install optional Telegram support
 
 ```bash
-python -m pip install "ankaloop[telegram]"
-# or: uv tool install "ankaloop[telegram]"
-anka telegram setup
+python -m pip install "devharness[telegram]"
+# or: uv tool install "devharness[telegram]"
+devharness telegram setup
 ```
 
 ## What is included
@@ -121,36 +121,36 @@ skills, and memory provide context across requests.
 
 ```bash
 # Chat and one-shot tasks
-anka
-anka --once "create a hello.py file"
-anka -t explorer --once "find all TODO comments"
-anka --agent path/to/agent.yaml
+devharness
+devharness --once "create a hello.py file"
+devharness -t explorer --once "find all TODO comments"
+devharness --agent path/to/agent.yaml
 
 # Sessions and agents
-anka --session my-session
-anka --list-sessions
-anka --list-types
-anka --clear
+devharness --session my-session
+devharness --list-sessions
+devharness --list-types
+devharness --clear
 
 # MCP
-anka mcp tools --server custom
-anka mcp call --server custom --tool example_tool --args '{"query":"rust async"}'
+devharness mcp tools --server custom
+devharness mcp call --server custom --tool example_tool --args '{"query":"rust async"}'
 
 # Server and remote client
-anka serve
-anka attach http://localhost:8080
+devharness serve
+devharness attach http://localhost:8080
 
 # Telegram
-anka telegram setup
-anka telegram start
+devharness telegram setup
+devharness telegram start
 ```
 
-Run `anka --help` or `anka <command> --help` for the complete command reference.
+Run `devharness --help` or `devharness <command> --help` for the complete command reference.
 
 ## Configuration
 
-Run `anka init` for the interactive provider wizard. Configuration lives in
-`~/.config/ankaloop/config.toml`. Set `ANKA_CONFIG_DIR_NAME=amcp` to keep the legacy
+Run `devharness init` for the interactive provider wizard. Configuration lives in
+`~/.config/devharness/config.toml`. Set `DEVHARNESS_CONFIG_DIR_NAME=amcp` to keep the legacy
 `~/.config/amcp/` path from pre-rebrand deployments.
 
 ### OpenAI-compatible endpoint
@@ -169,7 +169,7 @@ Keep credentials out of version control and provide the key through the environm
 
 ```bash
 export OPENAI_API_KEY="your-api-key"
-anka --once "explain the architecture of this repository"
+devharness --once "explain the architecture of this repository"
 ```
 
 You can define multiple `[chat.providers.<name>]` profiles. Telegram administrators can list them
@@ -185,7 +185,7 @@ max_retries = 2
 retry_base_delay_seconds = 0.5
 # Reasoning effort for models that support it:
 # none | minimal | low | medium | high | xhigh | max (unset or "auto" = provider default).
-# Can also be set per provider profile or through ANKA_REASONING_EFFORT.
+# Can also be set per provider profile or through DEVHARNESS_REASONING_EFFORT.
 reasoning_effort = "high"
 # Keep model reasoning on a separate channel (default): stream APIs emit `reasoning`
 # frames and responses carry `reasoning_content`. Set true to restore the legacy
@@ -243,7 +243,7 @@ endpoint = "http://localhost:4318"
 capture_content = false            # opt in to record prompts / tool arguments
 ```
 
-Install the exporter with `pip install "ankaloop[tracing]"`. Standard `OTEL_*` environment
+Install the exporter with `pip install "devharness[tracing]"`. Standard `OTEL_*` environment
 variables override the TOML values. See the [tracing guide](docs/tracing.md).
 
 </details>
@@ -260,7 +260,7 @@ See the [quick-start guide](docs/QUICK_START.md), [skills and commands guide](do
 | `planner` | Subagent | Read-only analysis and implementation planning |
 | `focused_coder` | Subagent | Bounded implementation of a specific change |
 
-Select an agent with `anka -t <name>`. Primary agents can use the `task` tool to delegate
+Select an agent with `devharness -t <name>`. Primary agents can use the `task` tool to delegate
 independent work to subagents.
 
 ## Skills, commands, and hooks
@@ -270,10 +270,10 @@ independent work to subagents.
   and file references.
 - **Hooks** validate, modify, block, or audit tool calls before and after execution.
 
-Project extensions live under `.ankaloop/`:
+Project extensions live under `.devharness/`:
 
 ```text
-.ankaloop/
+.devharness/
 ├── commands/       # TOML slash commands
 ├── hooks.toml      # pre/post tool hooks
 ├── memory/         # project knowledge
@@ -283,9 +283,9 @@ Project extensions live under `.ankaloop/`:
 ## Self-hosted server
 
 ```bash
-anka serve                         # loopback only, http://localhost:8080
-anka serve --host 0.0.0.0          # requires authentication
-anka attach https://agent.example  # connect from another terminal
+devharness serve                         # loopback only, http://localhost:8080
+devharness serve --host 0.0.0.0          # requires authentication
+devharness attach https://agent.example  # connect from another terminal
 ```
 
 The server exposes session, prompt, streaming, cancellation, timeline, tool, and agent APIs. Visit
@@ -298,16 +298,16 @@ behind TLS or a trusted reverse proxy.
 <summary><strong>Docker</strong></summary>
 
 ```bash
-docker build -t ankaloop .
+docker build -t devharness .
 
 # Safe loopback-only default
-docker run -it ankaloop serve
+docker run -it devharness serve
 
 # Expose with authentication
 docker run -p 8080:8080 \
-  -e ANKA_HOST=0.0.0.0 \
-  -e ANKA_API_KEY=replace-with-a-secret \
-  ankaloop serve
+  -e DEVHARNESS_HOST=0.0.0.0 \
+  -e DEVHARNESS_API_KEY=replace-with-a-secret \
+  devharness serve
 ```
 
 </details>
@@ -321,9 +321,9 @@ The optional Telegram integration supports direct messages, groups and topics, a
 pairing, streaming responses, bounded queues, cancellation, and session switching.
 
 ```bash
-python -m pip install "ankaloop[telegram]"
-anka telegram setup
-anka telegram start
+python -m pip install "devharness[telegram]"
+devharness telegram setup
+devharness telegram start
 ```
 
 Shared commands include `/new`, `/clear`, `/cancel`, `/session list`, and
@@ -332,8 +332,8 @@ Shared commands include `/new`, `/clear`, `/cancel`, `/session list`, and
 ## Install from source
 
 ```bash
-git clone https://github.com/tao12345666333/ankaloop.git
-cd ankaloop
+git clone https://github.com/desp2233/DevHarness.git
+cd devharness
 
 uv sync --extra dev --extra telegram
 source .venv/bin/activate
@@ -344,7 +344,7 @@ Run the local quality suite:
 ```bash
 ruff format --check src tests
 ruff check src tests
-mypy src/ankaloop --ignore-missing-imports
+mypy src/devharness --ignore-missing-imports
 python -m pytest -q -m "not llm"
 ```
 
@@ -356,17 +356,15 @@ Tests marked `llm` make live provider calls and require credentials. See
 - Run the FastAPI server directly or package it with the included Dockerfile.
 - Use the provided examples for [Docker](deploy/docker/), [Kubernetes](deploy/k8s/),
   [VM deployments](deploy/vm/), and [GMI Cloud](deploy/gmi/).
-- [Deploy AnkaLoop on GMI Cloud](https://console.gmicloud.ai/user-console/ie/agentbox/browse-agents/ankaloop)
-  or use the maintainer's optional [referral link](https://console.gmicloud.ai/ref/KP3NWZV4).
 
 ## Project status
 
-AnkaLoop is under active development. Feedback,
+DevHarness is under active development. Feedback,
 bug reports, documentation improvements, and focused pull requests are welcome.
 
-- [Open an issue](https://github.com/tao12345666333/ankaloop/issues)
+- [Open an issue](https://github.com/desp2233/DevHarness/issues)
 - [Read the contributing guide](CONTRIBUTING.md)
-- If AnkaLoop is useful to you, consider starring the repository so more developers can find it.
+- If DevHarness is useful to you, consider starring the repository so more developers can find it.
 
 ## License
 

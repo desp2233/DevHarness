@@ -7,8 +7,8 @@ import importlib
 
 import pytest
 
-from ankaloop import program_status
-from ankaloop.program_status import (
+from devharness import program_status
+from devharness.program_status import (
     MAX_MESSAGE_BYTES,
     MAX_SEQUENCE_BYTES,
     build_sequence,
@@ -24,12 +24,12 @@ ST = "\x1b\\"
 
 
 def test_working_sequence_matches_protocol() -> None:
-    assert build_sequence("working") == "\x1b]7501;state=working:app=ankaloop" + ST
+    assert build_sequence("working") == "\x1b]7501;state=working:app=devharness" + ST
 
 
 def test_all_documented_states_are_accepted() -> None:
     for state in ("idle", "working", "done", "blocked", "error"):
-        assert build_sequence(state).startswith(f"\x1b]7501;state={state}:app=ankaloop")
+        assert build_sequence(state).startswith(f"\x1b]7501;state={state}:app=devharness")
 
 
 def test_clear_state_removes_the_entry() -> None:
@@ -45,7 +45,7 @@ def test_unknown_state_is_rejected() -> None:
 def test_message_and_progress_are_appended() -> None:
     sequence = build_sequence("working", msg="thinking", progress=40)
     encoded = base64.b64encode(b"thinking").decode("ascii")
-    assert sequence == f"\x1b]7501;state=working:app=ankaloop:msg={encoded}:progress=40" + ST
+    assert sequence == f"\x1b]7501;state=working:app=devharness:msg={encoded}:progress=40" + ST
 
 
 def test_empty_message_is_omitted() -> None:
@@ -91,7 +91,7 @@ def test_oversized_sequence_drops_the_message(monkeypatch: pytest.MonkeyPatch) -
     # is dropped instead of losing the state along with it.
     monkeypatch.setattr(program_status, "MAX_SEQUENCE_BYTES", 32)
     sequence = build_sequence("error", msg="boom")
-    assert sequence == "\x1b]7501;state=error:app=ankaloop" + ST
+    assert sequence == "\x1b]7501;state=error:app=devharness" + ST
 
 
 def test_message_is_truncated_to_max_bytes() -> None:
@@ -166,7 +166,7 @@ def test_report_writes_the_sequence_to_dev_tty(monkeypatch: pytest.MonkeyPatch) 
     assert report("idle") is True
     # Never stdout: the sequence must reach the terminal device itself.
     assert opened == [("/dev/tty", "w")]
-    assert tty.written == ["\x1b]7501;state=idle:app=ankaloop" + ST]
+    assert tty.written == ["\x1b]7501;state=idle:app=devharness" + ST]
 
 
 def test_report_is_silent_without_a_tty(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -205,22 +205,22 @@ def test_report_is_a_noop_when_not_enabled(monkeypatch: pytest.MonkeyPatch) -> N
 
 @pytest.mark.parametrize("value", ["0", "off", "false", "FALSE", "no", "disabled"])
 def test_env_opt_out_disables_reporting(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
-    monkeypatch.setenv("ANKALOOP_PROGRAM_STATUS", value)
+    monkeypatch.setenv("DEVHARNESS_PROGRAM_STATUS", value)
     module = importlib.reload(program_status)
     try:
         assert module.ENABLED is False
         assert module.report("working") is False
     finally:
-        monkeypatch.delenv("ANKALOOP_PROGRAM_STATUS", raising=False)
+        monkeypatch.delenv("DEVHARNESS_PROGRAM_STATUS", raising=False)
         importlib.reload(program_status)
 
 
 @pytest.mark.parametrize("value", ["", "1", "on", "true", "yes"])
 def test_env_default_and_truthy_values_enable_reporting(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
-    monkeypatch.setenv("ANKALOOP_PROGRAM_STATUS", value)
+    monkeypatch.setenv("DEVHARNESS_PROGRAM_STATUS", value)
     module = importlib.reload(program_status)
     try:
         assert module.ENABLED is True
     finally:
-        monkeypatch.delenv("ANKALOOP_PROGRAM_STATUS", raising=False)
+        monkeypatch.delenv("DEVHARNESS_PROGRAM_STATUS", raising=False)
         importlib.reload(program_status)

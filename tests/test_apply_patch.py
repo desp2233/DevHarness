@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from ankaloop.apply_patch import (
+from devharness.apply_patch import (
     FileOperation,
     Hunk,
     HunkLine,

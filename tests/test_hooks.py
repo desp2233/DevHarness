@@ -1,4 +1,4 @@
-"""Tests for the AnkaLoop hooks system."""
+"""Tests for the DevHarness hooks system."""
 
 import asyncio
 import json
@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
-from ankaloop.hooks import (
+from devharness.hooks import (
     HookConfig,
     HookDecision,
     HookEvent,
@@ -210,7 +210,7 @@ class TestHooksManager:
         """Test loading hooks from TOML config."""
         with tempfile.TemporaryDirectory() as tmpdir:
             project_dir = Path(tmpdir)
-            amcp_dir = project_dir / ".ankaloop"
+            amcp_dir = project_dir / ".devharness"
             amcp_dir.mkdir()
 
             # Create hooks.toml
@@ -237,7 +237,7 @@ enabled = true
         """Test loading hooks from JSON config."""
         with tempfile.TemporaryDirectory() as tmpdir:
             project_dir = Path(tmpdir)
-            amcp_dir = project_dir / ".ankaloop"
+            amcp_dir = project_dir / ".devharness"
             amcp_dir.mkdir()
 
             # Create hooks.json
@@ -268,7 +268,7 @@ enabled = true
         """Test that disabled handlers are not returned."""
         with tempfile.TemporaryDirectory() as tmpdir:
             project_dir = Path(tmpdir)
-            amcp_dir = project_dir / ".ankaloop"
+            amcp_dir = project_dir / ".devharness"
             amcp_dir.mkdir()
 
             hooks_config = """
@@ -296,7 +296,7 @@ enabled = false
         (memory, sessions, event bus, …) would silently keep its hooks — or
         lose them — because hooks kept reading the default XDG location.
         """
-        rebound = tmp_path / "rebound" / "ankaloop"
+        rebound = tmp_path / "rebound" / "devharness"
         rebound.mkdir(parents=True)
         (rebound / "hooks.toml").write_text(
             """
@@ -313,7 +313,7 @@ enabled = true
         (hooks_dir / "warn-bash.md").write_text(
             "---\nname: warn-bash\nenabled: true\nevent: bash\naction: warn\n---\n\nCareful with bash.\n"
         )
-        monkeypatch.setattr("ankaloop.hooks.CONFIG_DIR", rebound)
+        monkeypatch.setattr("devharness.hooks.CONFIG_DIR", rebound)
 
         manager = HooksManager(tmp_path)
 
@@ -335,7 +335,7 @@ class TestHookExecution:
         """Test executing a command hook that succeeds."""
         with tempfile.TemporaryDirectory() as tmpdir:
             project_dir = Path(tmpdir)
-            amcp_dir = project_dir / ".ankaloop"
+            amcp_dir = project_dir / ".devharness"
             amcp_dir.mkdir()
 
             # Use JSON config for complex commands with embedded JSON output
@@ -371,7 +371,7 @@ class TestHookExecution:
         """Test executing a hook that denies tool execution."""
         with tempfile.TemporaryDirectory() as tmpdir:
             project_dir = Path(tmpdir)
-            amcp_dir = project_dir / ".ankaloop"
+            amcp_dir = project_dir / ".devharness"
             amcp_dir.mkdir()
 
             # Create a hook that denies writes
@@ -436,7 +436,7 @@ enabled = true
         """Test UserPromptSubmit hooks."""
         with tempfile.TemporaryDirectory() as tmpdir:
             project_dir = Path(tmpdir)
-            amcp_dir = project_dir / ".ankaloop"
+            amcp_dir = project_dir / ".devharness"
             amcp_dir.mkdir()
 
             # Use JSON config for complex commands with embedded JSON output
@@ -474,10 +474,10 @@ class TestEnvironmentVariables:
         reset_hooks_manager()
 
     def test_amcp_project_dir_substitution(self):
-        """Test $ANKA_PROJECT_DIR substitution in commands."""
+        """Test $DEVHARNESS_PROJECT_DIR substitution in commands."""
         with tempfile.TemporaryDirectory() as tmpdir:
             project_dir = Path(tmpdir)
-            amcp_dir = project_dir / ".ankaloop"
+            amcp_dir = project_dir / ".devharness"
             amcp_dir.mkdir()
 
             hooks_config = """
@@ -485,7 +485,7 @@ class TestEnvironmentVariables:
 [[hooks.PreToolUse.handlers]]
 matcher = "*"
 type = "command"
-command = "echo $ANKA_PROJECT_DIR"
+command = "echo $DEVHARNESS_PROJECT_DIR"
 timeout = 5
 enabled = true
 """
@@ -494,7 +494,7 @@ enabled = true
             manager = HooksManager(project_dir)
             handlers = manager.get_handlers(HookEvent.PRE_TOOL_USE, "any")
 
-            # The $ANKA_PROJECT_DIR should be available in the command's environment
+            # The $DEVHARNESS_PROJECT_DIR should be available in the command's environment
             assert len(handlers) == 1
 
 

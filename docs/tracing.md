@@ -1,6 +1,6 @@
-# AnkaLoop Tracing (OpenTelemetry)
+# DevHarness Tracing (OpenTelemetry)
 
-AnkaLoop can emit OpenTelemetry traces for every conversation turn. Spans follow the
+DevHarness can emit OpenTelemetry traces for every conversation turn. Spans follow the
 [OpenTelemetry GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/),
 so any OTLP-compatible backend works out of the box (Jaeger, Grafana Tempo, Langfuse,
 Phoenix, Honeycomb, Datadog, ...).
@@ -12,14 +12,14 @@ lazily when tracing is enabled.
 ## Installation
 
 ```bash
-pip install "ankaloop[tracing]"      # adds opentelemetry-sdk + OTLP HTTP exporter
+pip install "devharness[tracing]"      # adds opentelemetry-sdk + OTLP HTTP exporter
 ```
 
 For gRPC export also install `opentelemetry-exporter-otlp-proto-grpc`.
 
 ## Configuration
 
-Add a `[tracing]` section to `~/.config/ankaloop/config.toml` (or the project config):
+Add a `[tracing]` section to `~/.config/devharness/config.toml` (or the project config):
 
 ```toml
 [tracing]
@@ -27,7 +27,7 @@ enabled = true
 exporter = "otlp"                    # "otlp" | "console" | "none"
 endpoint = "http://localhost:4318"   # OTLP base URL; "/v1/traces" is appended for HTTP
 protocol = "http/protobuf"           # "http/protobuf" | "grpc"
-service_name = "ankaloop"
+service_name = "devharness"
 sample_ratio = 1.0
 capture_content = false              # record prompts / completions / tool args+results
 content_max_chars = 4000             # truncate captured content
@@ -59,11 +59,11 @@ be pointed at a collector without editing config:
 Quick local check without a collector:
 
 ```bash
-OTEL_TRACES_EXPORTER=console anka --once "list the files in this directory"
+OTEL_TRACES_EXPORTER=console devharness --once "list the files in this directory"
 ```
 
 If another library already installed a global `TracerProvider` in the same process,
-AnkaLoop reuses it instead of replacing it.
+DevHarness reuses it instead of replacing it.
 
 ## Span model
 
@@ -71,12 +71,12 @@ Each user turn produces one trace:
 
 ```text
 invoke_agent default                         one per turn (root unless caller sent traceparent)
-├─ ankaloop.prepare_context                  system prompt, skills, tool selection
-├─ ankaloop.compact_context                  only when compaction runs
+├─ devharness.prepare_context                  system prompt, skills, tool selection
+├─ devharness.compact_context                  only when compaction runs
 ├─ chat gpt-4o                               one per logical LLM call (retries = events)
 ├─ execute_tool bash                         one per tool call
-│  ├─ ankaloop.hook PreToolUse               hook handlers, if configured
-│  └─ ankaloop.hook PostToolUse
+│  ├─ devharness.hook PreToolUse               hook handlers, if configured
+│  └─ devharness.hook PostToolUse
 ├─ execute_tool task
 │  └─ invoke_agent focused_coder             subagent turn, same trace
 └─ chat gpt-4o
@@ -86,10 +86,10 @@ Key attributes:
 
 | Span | Attributes |
 |------|------------|
-| `invoke_agent` | `gen_ai.agent.name`, `gen_ai.conversation.id` (session id), `ankaloop.turn.id`, `ankaloop.source` (`cli`/`server`/`telegram`/`task`), `ankaloop.turn.priority`, `ankaloop.turn.queue_wait_ms`, `ankaloop.turn.steps`, `ankaloop.turn.llm_calls`, `ankaloop.turn.tool_calls`, `ankaloop.context.tokens`, `ankaloop.context.window`, `ankaloop.task.*` for subagents |
-| `chat` | `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.response.finish_reasons`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens`, `ankaloop.context.usage_estimated` (true when the provider returned no usage) |
-| `execute_tool` | `gen_ai.tool.name`, `gen_ai.tool.call.id`, `gen_ai.tool.type` (`function` or `extension` for MCP), `ankaloop.mcp.server`, `ankaloop.tool.step`, `ankaloop.tool.operation_id`, `ankaloop.tool.success`, `ankaloop.tool.result_length`, `ankaloop.tool.denied_by` (`arguments`/`capability`/`hook`) |
-| `ankaloop.hook` | `ankaloop.hook.event`, `ankaloop.hook.handler_count`, `ankaloop.hook.decision`, `ankaloop.hook.success` |
+| `invoke_agent` | `gen_ai.agent.name`, `gen_ai.conversation.id` (session id), `devharness.turn.id`, `devharness.source` (`cli`/`server`/`telegram`/`task`), `devharness.turn.priority`, `devharness.turn.queue_wait_ms`, `devharness.turn.steps`, `devharness.turn.llm_calls`, `devharness.turn.tool_calls`, `devharness.context.tokens`, `devharness.context.window`, `devharness.task.*` for subagents |
+| `chat` | `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.response.finish_reasons`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens`, `devharness.context.usage_estimated` (true when the provider returned no usage) |
+| `execute_tool` | `gen_ai.tool.name`, `gen_ai.tool.call.id`, `gen_ai.tool.type` (`function` or `extension` for MCP), `devharness.mcp.server`, `devharness.tool.step`, `devharness.tool.operation_id`, `devharness.tool.success`, `devharness.tool.result_length`, `devharness.tool.denied_by` (`arguments`/`capability`/`hook`) |
+| `devharness.hook` | `devharness.hook.event`, `devharness.hook.handler_count`, `devharness.hook.decision`, `devharness.hook.success` |
 
 Existing runtime events (`provider.retry`, `context.compacted`, `tool.intent`,
 `tool.settled`, `memory.review_*`, ...) are mirrored as span events on the active span.
@@ -100,7 +100,7 @@ Status rules:
 - A provider failure after retries marks the `chat` span and the turn `ERROR` with
   `error.type`.
 - A cancelled turn (`/stop`, Telegram `/new`, WebSocket cancel) sets
-  `ankaloop.cancelled = true` and leaves the status unset; it is not an error.
+  `devharness.cancelled = true` and leaves the status unset; it is not an error.
 
 ## Content capture
 
@@ -129,9 +129,9 @@ retention policy before enabling this in production.
 
 ## Troubleshooting
 
-- No spans? Check `anka` logs at DEBUG level for `Tracing: ...` messages; the most
+- No spans? Check `devharness` logs at DEBUG level for `Tracing: ...` messages; the most
   common cause is `enabled = false` with no `OTEL_*` variable set.
 - `RuntimeError: OTLP exporter requested but ... not installed`: install
-  `ankaloop[tracing]`.
+  `devharness[tracing]`.
 - Spans appear but have no parent from your HTTP client: make sure the client injects
   W3C `traceparent` headers on the prompt request (or WebSocket handshake).

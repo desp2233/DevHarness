@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from ankaloop.tool_journal import (
+from devharness.tool_journal import (
     JOURNAL_PROTOCOL,
     ToolJournal,
     ToolJournalError,
@@ -381,12 +381,12 @@ class TestToolLoopWiring:
     def agent(self, tmp_path: Path):
         from unittest.mock import MagicMock, patch
 
-        from ankaloop.agent import Agent
-        from ankaloop.config import AnkaloopConfig, ContextConfig
+        from devharness.agent import Agent
+        from devharness.config import DevHarnessConfig, ContextConfig
 
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="journal-wiring")
@@ -397,7 +397,7 @@ class TestToolLoopWiring:
         from types import SimpleNamespace
         from unittest.mock import MagicMock
 
-        from ankaloop.tools import create_default_tool_registry
+        from devharness.tools import create_default_tool_registry
 
         class FakeLLM:
             def __init__(self):
@@ -467,7 +467,7 @@ class TestToolLoopWiring:
                 )
 
         agent.execution_context["turn_id"] = "turn-deny"
-        from ankaloop.agent import MaxStepsReached
+        from devharness.agent import MaxStepsReached
 
         with pytest.raises(MaxStepsReached):
             await agent._enhanced_chat_with_tools(
@@ -510,7 +510,7 @@ class TestToolLoopWiring:
     def test_recovery_cannot_be_acknowledged_during_active_turn(self, agent):
         from unittest.mock import MagicMock
 
-        from ankaloop.agent import BusyError
+        from devharness.agent import BusyError
 
         agent._tool_journal.turn_started("turn-active")
         agent._tool_journal.tool_intent("turn-active", "call_active", "bash", {})
@@ -528,20 +528,20 @@ class TestTurnServiceWiring(TestToolLoopWiring):
         """Full turn through process_message journals started + committed."""
         from unittest.mock import AsyncMock, MagicMock, patch
 
-        from ankaloop.config import AnkaloopConfig, ChatConfig, ContextConfig
-        from ankaloop.runtime import TurnRequest
+        from devharness.config import DevHarnessConfig, ChatConfig, ContextConfig
+        from devharness.runtime import TurnRequest
 
         with patch.object(agent, "_resolve_turn_config") as mock_cfg:
-            mock_cfg.return_value = AnkaloopConfig(servers={}, chat=None, context=ContextConfig())
+            mock_cfg.return_value = DevHarnessConfig(servers={}, chat=None, context=ContextConfig())
             with patch.object(agent, "_run_user_prompt_hooks") as mock_hooks:
                 mock_hooks.return_value = MagicMock(continue_execution=True, stop_reason=None, feedback=None)
                 with (
                     patch.object(agent, "_build_tools_and_registry", return_value=([], {})),
                     patch.object(agent, "_get_system_prompt", return_value="sys"),
-                    patch("ankaloop.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
+                    patch("devharness.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
                 ):
                     # A provider failure journals turn_failed, not a commit.
-                    from ankaloop.llm import ProviderError, ProviderErrorKind
+                    from devharness.llm import ProviderError, ProviderErrorKind
 
                     with patch.object(
                         agent,

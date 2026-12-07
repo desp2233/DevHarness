@@ -35,7 +35,7 @@ jobs:
         run: ruff format --check src/ tests/
 
       - name: Type check with mypy
-        run: mypy src/ankaloop --ignore-missing-imports
+        run: mypy src/devharness --ignore-missing-imports
 
   test:
     name: Test (Python ${{ matrix.python-version }})
@@ -69,7 +69,7 @@ jobs:
           pip install -e ".[dev,telegram]"
 
       - name: Run tests with pytest
-        run: pytest --cov=ankaloop --cov-branch --cov-report=xml -m "not llm"
+        run: pytest --cov=devharness --cov-branch --cov-report=xml -m "not llm"
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7

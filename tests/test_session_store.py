@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 import pytest
 
-from ankaloop.session_state import CanonicalTurn, CompactionCheckpoint, SessionState
-from ankaloop.session_store import (
+from devharness.session_state import CanonicalTurn, CompactionCheckpoint, SessionState
+from devharness.session_store import (
     InvalidSessionIdError,
     SessionConflictError,
     SessionLoadError,
@@ -90,7 +90,7 @@ def test_atomic_replace_failure_preserves_previous_session(tmp_path):
     store.save(old)
 
     with (
-        patch("ankaloop.session_store.os.replace", side_effect=OSError("interrupted")),
+        patch("devharness.session_store.os.replace", side_effect=OSError("interrupted")),
         pytest.raises(SessionSaveError, match="interrupted"),
     ):
         store.save(SessionState(session_id="atomic", agent_name="new").to_snapshot())
@@ -138,7 +138,7 @@ def test_delete_uses_same_cross_process_lock_as_save(tmp_path):
     store = SessionStore(tmp_path, "delete-lock")
     store.save(SessionState(session_id="delete-lock", agent_name="test").to_snapshot())
 
-    with patch("ankaloop.session_store._exclusive_file_lock") as lock:
+    with patch("devharness.session_store._exclusive_file_lock") as lock:
         lock.return_value.__enter__.return_value = None
         store.delete()
 

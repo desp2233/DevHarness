@@ -1,22 +1,22 @@
-# AnkaLoop Phase 11: Tracing (OpenTelemetry)
+# DevHarness Phase 11: Tracing (OpenTelemetry)
 
 Status: design, not implemented.
 
 ## Conclusion
 
-OpenTelemetry is sufficient for agent tracing in AnkaLoop. The OpenTelemetry GenAI
+OpenTelemetry is sufficient for agent tracing in DevHarness. The OpenTelemetry GenAI
 semantic conventions (repository `open-telemetry/semantic-conventions-genai`) already
 define the three span types this runtime needs:
 
-| AnkaLoop concept | GenAI span | `gen_ai.operation.name` |
+| DevHarness concept | GenAI span | `gen_ai.operation.name` |
 |------------------|-----------|-------------------------|
 | One conversation turn (`Agent._process_turn_request`) | `invoke_agent {agent}` | `invoke_agent` |
 | One provider call (`Agent._call_llm`) | `chat {model}` | `chat` |
 | One tool call (`ToolLoop`, built-in or MCP) | `execute_tool {tool}` | `execute_tool` |
 | Delegated subagent (`TaskManager._execute_task`) | nested `invoke_agent {agent}` | `invoke_agent` |
 
-Everything AnkaLoop-specific (queueing, compaction, memory review, hooks, tool journal,
-recovery) maps onto span attributes and span events under an `ankaloop.*` namespace.
+Everything DevHarness-specific (queueing, compaction, memory review, hooks, tool journal,
+recovery) maps onto span attributes and span events under an `devharness.*` namespace.
 No custom protocol is needed: any OTLP backend works (Jaeger, Tempo/Grafana, Langfuse,
 Phoenix, Datadog, Honeycomb).
 
@@ -46,28 +46,28 @@ local record.
 ```diagram
 [HTTP/WS request span, if the caller sent traceparent]            (optional parent)
 └─ invoke_agent default                                            Agent._process_turn_request
-   │  gen_ai.conversation.id = session_id   ankaloop.turn.id       ankaloop.source=cli|server|telegram
-   │  ankaloop.turn.queue_wait_ms           ankaloop.turn.status   ankaloop.context.*
-   ├─ ankaloop.prepare_context                                     system prompt + tool build
+   │  gen_ai.conversation.id = session_id   devharness.turn.id       devharness.source=cli|server|telegram
+   │  devharness.turn.queue_wait_ms           devharness.turn.status   devharness.context.*
+   ├─ devharness.prepare_context                                     system prompt + tool build
    │  ├─ [event] context.tools_filtered / skills_selected            (existing events)
    │  ├─ invoke_agent memory_review  →  chat {model}                 pre-compaction flush
-   │  └─ ankaloop.compact_context    →  chat {model}                 SmartCompactor
+   │  └─ devharness.compact_context    →  chat {model}                 SmartCompactor
    ├─ chat gpt-5.5                                                  Agent._call_llm (1 span per logical call)
    │     gen_ai.usage.*  gen_ai.response.finish_reasons
    │     [event] provider.retry (attempt, delay)   [event] context.overflow
    ├─ execute_tool bash                                             ToolLoop
    │     gen_ai.tool.call.id  gen_ai.tool.type=function
-   │     ankaloop.tool.recovery_mode  ankaloop.tool.operation_id
+   │     devharness.tool.recovery_mode  devharness.tool.operation_id
    │     [event] tool.intent  [event] tool.settled  [event] hook.decision
-   │     ├─ ankaloop.hook PreToolUse                                   each handler batch
-   │     └─ ankaloop.hook PostToolUse
+   │     ├─ devharness.hook PreToolUse                                   each handler batch
+   │     └─ devharness.hook PostToolUse
    ├─ execute_tool task                                             delegation
-   │     ankaloop.task.id  ankaloop.task.agent_type
+   │     devharness.task.id  devharness.task.agent_type
    │     └─ invoke_agent focused_coder                              subagent, same trace
    │          ├─ chat ...
    │          └─ execute_tool ...
    ├─ execute_tool mcp__github__search                              gen_ai.tool.type=extension
-   │     ankaloop.mcp.server=github
+   │     devharness.mcp.server=github
    └─ chat gpt-5.5                                                  final answer
 ```
 
@@ -84,18 +84,18 @@ Rules:
 - Span status is `ERROR` with `error.type` set only when the span's own operation failed.
   A tool returning `success=False` is `ERROR` on the `execute_tool` span but the turn
   still ends `OK` if the model recovered.
-- `asyncio.CancelledError` is not an error: the span gets `ankaloop.cancelled = true` and
+- `asyncio.CancelledError` is not an error: the span gets `devharness.cancelled = true` and
   status `UNSET`. Telegram `/new` and `cancel_active` cancel turns routinely; recording
   them as exceptions would make error dashboards useless.
 - Each `chat` span records the names of the tools exposed in that request
-  (`ankaloop.tools.exposed`, a string list) so the effect of the progressive tool view is
+  (`devharness.tools.exposed`, a string list) so the effect of the progressive tool view is
   visible per call. Full schemas (`gen_ai.tool.definitions`) are opt-in with content.
 
 ### Attributes
 
 GenAI conventions used (names verified against `model/gen-ai/registry.yaml`):
 
-| Attribute | Source in AnkaLoop |
+| Attribute | Source in DevHarness |
 |-----------|--------------------|
 | `gen_ai.operation.name` | fixed per span type |
 | `gen_ai.provider.name` | `ChatConfig.api_type` (`openai_responses` → `openai`) |
@@ -115,26 +115,26 @@ GenAI conventions used (names verified against `model/gen-ai/registry.yaml`):
 | `gen_ai.tool.call.arguments`, `gen_ai.tool.call.result` | opt-in only |
 | `error.type` | `ProviderError.kind` for provider failures, exception class name otherwise |
 
-AnkaLoop-specific attributes (`ankaloop.*`):
+DevHarness-specific attributes (`devharness.*`):
 
 | Attribute | Meaning |
 |-----------|---------|
-| `ankaloop.source` | `cli`, `server`, `telegram`, `task` |
-| `ankaloop.turn.id` | `TurnRequest.id` |
-| `ankaloop.turn.priority` | `MessagePriority.name` |
-| `ankaloop.turn.queue_wait_ms` | `started_at - created_at` from `TurnHandle` |
-| `ankaloop.turn.steps` | final `Agent.step_count` |
-| `ankaloop.context.tokens`, `ankaloop.context.window` | from `_record_llm_usage` |
-| `ankaloop.context.usage_estimated` | `True` when usage came from estimation, not the API |
-| `ankaloop.tool.step` | loop step index |
-| `ankaloop.tool.operation_id` | `{turn_id}:{tool_call_id}` (joins with `ToolJournal`) |
-| `ankaloop.tool.recovery_mode` | `classify_recovery_mode(tool_name)` |
-| `ankaloop.tool.denied_by` | `capability`, `hook`, `limit` |
-| `ankaloop.mcp.server` | MCP server name for `mcp__*` tools |
-| `ankaloop.hook.event`, `ankaloop.hook.handler_count`, `ankaloop.hook.decision` | hook batches |
-| `ankaloop.task.id`, `ankaloop.task.agent_type`, `ankaloop.task.parent_session_id` | delegation |
-| `ankaloop.compaction.strategy`, `.input_tokens`, `.output_tokens`, `.generation` | compaction |
-| `ankaloop.telegram.chat_id` | present only when `capture_content` is on (it is PII) |
+| `devharness.source` | `cli`, `server`, `telegram`, `task` |
+| `devharness.turn.id` | `TurnRequest.id` |
+| `devharness.turn.priority` | `MessagePriority.name` |
+| `devharness.turn.queue_wait_ms` | `started_at - created_at` from `TurnHandle` |
+| `devharness.turn.steps` | final `Agent.step_count` |
+| `devharness.context.tokens`, `devharness.context.window` | from `_record_llm_usage` |
+| `devharness.context.usage_estimated` | `True` when usage came from estimation, not the API |
+| `devharness.tool.step` | loop step index |
+| `devharness.tool.operation_id` | `{turn_id}:{tool_call_id}` (joins with `ToolJournal`) |
+| `devharness.tool.recovery_mode` | `classify_recovery_mode(tool_name)` |
+| `devharness.tool.denied_by` | `capability`, `hook`, `limit` |
+| `devharness.mcp.server` | MCP server name for `mcp__*` tools |
+| `devharness.hook.event`, `devharness.hook.handler_count`, `devharness.hook.decision` | hook batches |
+| `devharness.task.id`, `devharness.task.agent_type`, `devharness.task.parent_session_id` | delegation |
+| `devharness.compaction.strategy`, `.input_tokens`, `.output_tokens`, `.generation` | compaction |
+| `devharness.telegram.chat_id` | present only when `capture_content` is on (it is PII) |
 
 Existing `_emit_event` events are mirrored as **span events** on the current span. This
 gives coverage of `provider.retry`, `context.overflow`, `context.compacted`,
@@ -169,15 +169,15 @@ gives coverage of `provider.retry`, `context.overflow`, `context.compacted`,
 
 Trace ids are surfaced back to the caller: `turn.running` / `turn.completed` event data
 and `TurnHandle` carry `trace_id`, the HTTP submit response includes it, and the
-timeline JSONL therefore records it. A user can jump from `anka session timeline` to the
+timeline JSONL therefore records it. A user can jump from `devharness session timeline` to the
 trace in their backend.
 
 ## Module layout
 
 ```text
-src/ankaloop/tracing/
+src/devharness/tracing/
 ├── __init__.py       # configure_tracing(cfg), shutdown_tracing(), get_tracer()
-├── semconv.py        # gen_ai.* and ankaloop.* attribute/event name constants (single owner)
+├── semconv.py        # gen_ai.* and devharness.* attribute/event name constants (single owner)
 ├── provider.py       # TracerProvider setup: resource, sampler, exporter (otlp/console/none)
 ├── spans.py          # turn_span(), chat_span(), tool_span(), hook_span(), subagent attrs,
 │                     # record_usage(), record_error(), mirror_event()
@@ -189,25 +189,25 @@ Integration points (one small edit each):
 
 | File | Change |
 |------|--------|
-| `config.py` | `TracingConfig` dataclass, `[tracing]` decode/encode, `AnkaloopConfig.tracing` |
+| `config.py` | `TracingConfig` dataclass, `[tracing]` decode/encode, `DevHarnessConfig.tracing` |
 | `cli.py`, `server/app.py` lifespan, `telegram/bot.py` start | call `configure_tracing(cfg.tracing)` once per process; `shutdown_tracing()` on exit for flush |
 | `runtime.py` | `TurnRequest.trace_context`; `_run_queue` records `queue_wait_ms` on handle |
 | `agent.py` | `_process_turn_request` attaches carrier and opens `turn_span` (sets `TurnHandle.trace_id`); `_call_llm` wrapped in `chat_span` + `record_chat_response`; `_emit_event` calls `mirror_event` |
 | `turn_service.py` | `prepare_context` / `compact_context` child spans |
-| `tool_loop.py` | per tool call `tool_span`; denied/limited paths set `ankaloop.tool.denied_by` |
-| `tool_execution.py` | `_execute_mcp` sets `gen_ai.tool.type=extension`, `ankaloop.mcp.server` |
+| `tool_loop.py` | per tool call `tool_span`; denied/limited paths set `devharness.tool.denied_by` |
+| `tool_execution.py` | `_execute_mcp` sets `gen_ai.tool.type=extension`, `devharness.mcp.server` |
 | `hooks.py` | `execute_hooks` wrapped in `hook_span`; `_build_hook_env` adds `TRACEPARENT` |
-| `task.py` | `_execute_task` adds `ankaloop.task.*` attributes to the subagent's turn via `execution_context` |
+| `task.py` | `_execute_task` adds `devharness.task.*` attributes to the subagent's turn via `execution_context` |
 | `server/routes/sessions.py`, `server/websocket.py` | extract inbound `traceparent`, return `trace_id` |
 
-`get_tracer()` returns `opentelemetry.trace.get_tracer("ankaloop", __version__)`. When
+`get_tracer()` returns `opentelemetry.trace.get_tracer("devharness", __version__)`. When
 tracing is disabled or the SDK is not installed, the API's no-op tracer is used: every
 `with tracer.start_as_current_span(...)` costs a few hundred nanoseconds and no I/O.
 
 `configure_tracing` never replaces a `TracerProvider` the host application already set
-(checked via `isinstance(get_tracer_provider(), ProxyTracerProvider)`). AnkaLoop is
+(checked via `isinstance(get_tracer_provider(), ProxyTracerProvider)`). DevHarness is
 embeddable through `client/embedded.py`; a host that has its own OTel setup keeps it and
-AnkaLoop spans simply join its traces.
+DevHarness spans simply join its traces.
 
 Attribute values pass through one coercion helper: scalars and homogeneous string lists
 are set as-is, everything else is JSON-encoded with `default=str` so a non-serializable
@@ -227,7 +227,7 @@ enabled = false
 exporter = "otlp"                     # otlp | console | none
 endpoint = "http://localhost:4318"    # OTLP/HTTP base; OTEL_EXPORTER_OTLP_ENDPOINT wins
 protocol = "http/protobuf"            # http/protobuf | grpc
-service_name = "ankaloop"             # OTEL_SERVICE_NAME wins
+service_name = "devharness"             # OTEL_SERVICE_NAME wins
 sample_ratio = 1.0                    # parent-based ratio sampler
 capture_content = false               # gen_ai.input/output messages, tool args/results
 content_max_chars = 4000              # per attribute, after redaction
@@ -263,15 +263,15 @@ and a fake LLM client; no network, no live model.
 
 - Shape: a turn with two `chat` calls and one tool call yields exactly
   `invoke_agent` → [`chat`, `execute_tool`, `chat`] with matching
-  `gen_ai.conversation.id` and `ankaloop.turn.id` on every span.
+  `gen_ai.conversation.id` and `devharness.turn.id` on every span.
 - Retry: a provider that fails once with a retryable error produces **one** `chat` span
   with one `provider.retry` event and status `OK`; a non-retryable failure produces one
   `chat` span with `error.type = rate_limit` and the turn span `ERROR`.
 - Usage: the `chat` span's `gen_ai.usage.*` equals the fake response's `TokenUsage`;
-  when `usage` is `None`, `ankaloop.context.usage_estimated` is `True` and no
+  when `usage` is `None`, `devharness.context.usage_estimated` is `True` and no
   `gen_ai.usage.output_tokens` is set.
 - Denied tool: a hook `DENY` yields an `execute_tool` span with
-  `ankaloop.tool.denied_by = hook` and no `tool.intent` event (the journal path never ran).
+  `devharness.tool.denied_by = hook` and no `tool.intent` event (the journal path never ran).
 - Runtime propagation: a span is active when `agent.run()` is awaited; the resulting
   `invoke_agent` span must have that span as parent **on the second submit as well**
   (regression test for the long-lived worker task).
@@ -294,7 +294,7 @@ and a fake LLM client; no network, no live model.
 3. **Content + metrics** — opt-in content capture with redaction; GenAI metrics
    (`gen_ai.client.token.usage`, `gen_ai.client.operation.duration`) from the same hooks;
    optional local JSONL span exporter into the session directory for offline
-   `anka session trace` viewing (replaces the unbuilt Anchor proposal).
+   `devharness session trace` viewing (replaces the unbuilt Anchor proposal).
 
 ## Non-goals
 

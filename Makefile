@@ -7,7 +7,7 @@ test:
 	pytest
 
 test-cov:
-	pytest --cov=ankaloop --cov-branch --cov-report=html --cov-report=term
+	pytest --cov=devharness --cov-branch --cov-report=html --cov-report=term
 
 lint:
 	ruff check src/ tests/
@@ -16,7 +16,7 @@ format:
 	ruff format src/ tests/
 
 type-check:
-	mypy src/ankaloop --ignore-missing-imports
+	mypy src/devharness --ignore-missing-imports
 
 clean:
 	rm -rf build/ dist/ *.egg-info .pytest_cache .coverage htmlcov/

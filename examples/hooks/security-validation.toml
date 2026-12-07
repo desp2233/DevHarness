@@ -1,6 +1,6 @@
 # Security Validation Hooks Configuration
 # This file demonstrates hooks for security validation and compliance
-# Copy this file to .ankaloop/hooks.toml in your project to enable
+# Copy this file to .devharness/hooks.toml in your project to enable
 
 # PreToolUse hooks - run before tool execution
 [hooks.PreToolUse]
@@ -53,7 +53,7 @@ enabled = true
 [[hooks.SessionStart.handlers]]
 # Log security session start
 type = "command"
-command = "echo 'AnkaLoop Security Session started at $(date) by $(whoami)' >> /tmp/ankaloop_security_sessions.log"
+command = "echo 'DevHarness Security Session started at $(date) by $(whoami)' >> /tmp/devharness_security_sessions.log"
 timeout = 5
 enabled = true
 
@@ -69,6 +69,6 @@ enabled = true
 [[hooks.SessionEnd.handlers]]
 # Log security session end with summary
 type = "command"
-command = "echo 'AnkaLoop Security Session ended at $(date)' >> /tmp/ankaloop_security_sessions.log"
+command = "echo 'DevHarness Security Session ended at $(date)' >> /tmp/devharness_security_sessions.log"
 timeout = 10
 enabled = true

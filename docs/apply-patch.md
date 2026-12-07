@@ -1,6 +1,6 @@
 # Apply Patch Tool
 
-The `apply_patch` tool provides a diff-based file patching system inspired by [OpenAI Codex's apply_patch](https://github.com/openai/codex). It is the **recommended way to edit files** in AnkaLoop, offering precision, efficiency, and batch operation support.
+The `apply_patch` tool provides a diff-based file patching system inspired by [OpenAI Codex's apply_patch](https://github.com/openai/codex). It is the **recommended way to edit files** in DevHarness, offering precision, efficiency, and batch operation support.
 
 ## Why Use Apply Patch?
 
@@ -195,7 +195,7 @@ Looking for: ['    if not user:', '        return False']...
 The `apply_patch` tool is enabled by default. To disable it, modify your config:
 
 ```toml
-# ~/.config/ankaloop/config.toml
+# ~/.config/devharness/config.toml
 [chat]
 # Note: Currently there's no specific toggle for apply_patch
 # It's always available when tools are enabled
@@ -241,7 +241,7 @@ The `apply_patch` tool is enabled by default. To disable it, modify your config:
 ### Python API
 
 ```python
-from ankaloop.apply_patch import apply_patch_text, PatchParser, PatchApplier
+from devharness.apply_patch import apply_patch_text, PatchParser, PatchApplier
 
 # Simple usage
 changes = apply_patch_text(patch_text)

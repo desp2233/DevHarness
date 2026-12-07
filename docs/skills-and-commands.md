@@ -1,6 +1,6 @@
 # Skills and Slash Commands
 
-AnkaLoop supports two powerful extension mechanisms inspired by Gemini CLI:
+DevHarness supports two powerful extension mechanisms inspired by Gemini CLI:
 
 1. **Skills** - Reusable knowledge or behavior definitions that can be activated to provide specialized capabilities
 2. **Slash Commands** - Custom command shortcuts that can be invoked using the `/command` syntax
@@ -14,7 +14,7 @@ Skills are markdown files with YAML frontmatter that define reusable knowledge o
 Skills are stored in directories containing a `SKILL.md` file:
 
 ```
-~/.config/ankaloop/skills/
+~/.config/devharness/skills/
 └── code-review/
     └── SKILL.md
 
@@ -22,7 +22,7 @@ Skills are stored in directories containing a `SKILL.md` file:
 └── personal-helper/
     └── SKILL.md
 
-.ankaloop/skills/              # Project-level skills
+.devharness/skills/              # Project-level skills
 └── my-project-skill/
     └── SKILL.md
 ```
@@ -49,10 +49,10 @@ The frontmatter must include:
 
 Discovery uses increasing precedence. Later locations override earlier same-name skills.
 
-1. **Built-in skills** bundled with AnkaLoop
-2. **User skills**: `~/.config/ankaloop/skills/<skill-name>/SKILL.md`
+1. **Built-in skills** bundled with DevHarness
+2. **User skills**: `~/.config/devharness/skills/<skill-name>/SKILL.md`
 3. **Home agent skills**: `~/.agents/skills/<skill-name>/SKILL.md`
-4. **Project skills**: `.ankaloop/skills/<skill-name>/SKILL.md`
+4. **Project skills**: `.devharness/skills/<skill-name>/SKILL.md`
 
 ### Using Skills
 
@@ -77,7 +77,7 @@ Active skills are indicated with a ⭐ in the listing.
 ### Programmatic Usage
 
 ```python
-from ankaloop import get_skill_manager
+from devharness import get_skill_manager
 
 # Get the skill manager
 sm = get_skill_manager()
@@ -105,14 +105,14 @@ Slash commands are custom shortcuts defined as TOML files. They allow you to sav
 Commands are `.toml` files stored in command directories:
 
 ```
-~/.config/ankaloop/commands/
+~/.config/devharness/commands/
 ├── explain.toml
 ├── review.toml
 └── git/
     ├── commit.toml
     └── log.toml
 
-.ankaloop/commands/           # Project-level commands
+.devharness/commands/           # Project-level commands
 └── deploy.toml
 ```
 
@@ -193,12 +193,12 @@ Using `/review src/main.py` injects the content of `src/main.py`.
 
 ### Discovery Locations
 
-1. **User commands**: `~/.config/ankaloop/commands/`
-2. **Project commands**: `.ankaloop/commands/` (takes precedence)
+1. **User commands**: `~/.config/devharness/commands/`
+2. **Project commands**: `.devharness/commands/` (takes precedence)
 
 ### Built-in Commands
 
-AnkaLoop provides several built-in commands:
+DevHarness provides several built-in commands:
 
 | Command | Description |
 |---------|-------------|
@@ -211,7 +211,7 @@ AnkaLoop provides several built-in commands:
 ### Programmatic Usage
 
 ```python
-from ankaloop import get_command_manager
+from devharness import get_command_manager
 
 # Get the command manager
 cm = get_command_manager()
@@ -252,10 +252,10 @@ To use these examples, copy them to your config directory:
 
 ```bash
 # Copy skills
-cp -r examples/skills/* ~/.config/ankaloop/skills/
+cp -r examples/skills/* ~/.config/devharness/skills/
 
 # Copy commands
-cp -r examples/commands/* ~/.config/ankaloop/commands/
+cp -r examples/commands/* ~/.config/devharness/commands/
 ```
 
 ## Best Practices

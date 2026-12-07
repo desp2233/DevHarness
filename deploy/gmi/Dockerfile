@@ -1,7 +1,7 @@
-# AnkaLoop image prepared for GMI Cloud AgentBox.
+# DevHarness image prepared for GMI Cloud AgentBox.
 #
 # Build from the repository root:
-#   docker build -f deploy/gmi/Dockerfile -t ankaloop-gmi:latest .
+#   docker build -f deploy/gmi/Dockerfile -t devharness-gmi:latest .
 
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
 
@@ -12,7 +12,7 @@ ENV PYTHONUNBUFFERED=1 \
     HOME=/workspace \
     XDG_CONFIG_HOME=/workspace/.config \
     PORT=8080 \
-    ANKA_WORK_DIR=/workspace
+    DEVHARNESS_WORK_DIR=/workspace
 
 WORKDIR /app
 
@@ -31,7 +31,7 @@ RUN uv sync --frozen --no-dev --no-editable --extra telegram
 
 COPY deploy/gmi/gmi-entrypoint.sh /usr/local/bin/gmi-entrypoint
 RUN chmod +x /usr/local/bin/gmi-entrypoint \
-    && mkdir -p /workspace/.config/ankaloop
+    && mkdir -p /workspace/.config/devharness
 
 WORKDIR /workspace
 

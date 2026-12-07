@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a live E2E self-test for skill create/discover/trigger in `anka serve` mode."""
+"""Run a live E2E self-test for skill create/discover/trigger in `devharness serve` mode."""
 
 from __future__ import annotations
 
@@ -91,7 +91,7 @@ def wait_server_ready(base_url: str, timeout_seconds: int = 60) -> None:
         except Exception:
             pass
         time.sleep(1)
-    raise RuntimeError("anka serve did not become ready in time")
+    raise RuntimeError("devharness serve did not become ready in time")
 
 
 def create_session(base_url: str, cwd: Path, timeout_seconds: float = 20.0) -> str:
@@ -150,14 +150,14 @@ def run_e2e(
     keep_artifacts: bool,
 ) -> E2EResult:
     base_url = f"http://{host}:{port}"
-    work_dir = Path(tempfile.mkdtemp(prefix="ankaloop-e2e-serve-skill-"))
+    work_dir = Path(tempfile.mkdtemp(prefix="devharness-e2e-serve-skill-"))
     serve_log = work_dir / "serve.log"
 
     run_id = uuid.uuid4().hex[:10]
     skill_name = f"e2e-autoskill-{run_id}"
     trigger_token = f"E2E_PING_{run_id}"
     expected_output = f"E2E_PONG_{run_id}"
-    skill_dir = Path.home() / ".config" / "ankaloop" / "skills" / skill_name
+    skill_dir = Path.home() / ".config" / "devharness" / "skills" / skill_name
     skill_md = skill_dir / "SKILL.md"
     ping_script = skill_dir / "scripts" / "ping.py"
 
@@ -180,7 +180,7 @@ def run_e2e(
                 [
                     sys.executable,
                     "-m",
-                    "ankaloop.cli",
+                    "devharness.cli",
                     "serve",
                     "--host",
                     host,
@@ -203,9 +203,9 @@ def run_e2e(
         collector_create.start()
 
         create_prompt = f"""
-Create a new AnkaLoop skill via built-in skill-creator workflow.
+Create a new DevHarness skill via built-in skill-creator workflow.
 - Name: {skill_name}
-- Location: ~/.config/ankaloop/skills/{skill_name}
+- Location: ~/.config/devharness/skills/{skill_name}
 - You MUST read skill-creator SKILL.md first.
 - Use init_skill.py to scaffold the skill.
 - Add scripts/ping.py that prints exactly: {expected_output}

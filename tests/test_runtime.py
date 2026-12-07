@@ -4,8 +4,8 @@ import asyncio
 
 import pytest
 
-from ankaloop.message_queue import MessagePriority
-from ankaloop.runtime import (
+from devharness.message_queue import MessagePriority
+from devharness.runtime import (
     RuntimeClosedError,
     SessionRuntime,
     SessionRuntimeStatus,
@@ -15,7 +15,7 @@ from ankaloop.runtime import (
     TurnOutput,
     TurnStatus,
 )
-from ankaloop.server.turn_stream import turn_frames
+from devharness.server.turn_stream import turn_frames
 
 
 @pytest.mark.asyncio

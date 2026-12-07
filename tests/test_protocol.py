@@ -6,7 +6,7 @@ from datetime import datetime
 
 import pytest
 
-from ankaloop.protocol import (
+from devharness.protocol import (
     ErrorCode,
     ProtocolAdapter,
     ProtocolError,
@@ -14,13 +14,13 @@ from ankaloop.protocol import (
     server_event_to_ws_message,
     ws_message_to_server_event,
 )
-from ankaloop.protocol.error_codes import (
+from devharness.protocol.error_codes import (
     SessionBusyError,
     SessionNotFoundError,
     ToolNotFoundError,
     ValidationError,
 )
-from ankaloop.server.models import EventType, ServerEvent
+from devharness.server.models import EventType, ServerEvent
 
 
 class TestErrorCodes:

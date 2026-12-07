@@ -2,8 +2,8 @@
     "name": "security-guidance",
     "version": "1.0.0",
     "description": "Security validation hooks with pattern-based detection and warnings",
-    "author": "AnkaLoop Team",
-    "homepage": "https://github.com/tao12345666333/ankaloop",
+    "author": "DevHarness Team",
+    "homepage": "https://github.com/desp2233/DevHarness",
     "components": {
         "commands": [],
         "agents": [],

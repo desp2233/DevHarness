@@ -2,7 +2,7 @@
 
 import pytest
 
-from ankaloop.multi_agent import (
+from devharness.multi_agent import (
     BUILTIN_AGENTS,
     PRIMARY_SYSTEM_PROMPT,
     AgentConfig,

@@ -10,8 +10,8 @@ import pytest
 
 pytest.importorskip("croniter")
 
-from ankaloop.skills import SkillManager, SkillMetadata, SkillTrigger
-from ankaloop.telegram.scheduler import AssistantScheduler
+from devharness.skills import SkillManager, SkillMetadata, SkillTrigger
+from devharness.telegram.scheduler import AssistantScheduler
 
 
 def _make_skill(

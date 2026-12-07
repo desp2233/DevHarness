@@ -8,10 +8,10 @@ from pathlib import Path
 import httpx
 import pytest
 
-import ankaloop.config as config_module
-from ankaloop.config import AnkaloopConfig, MemoryConfig
-from ankaloop.memory import MemoryManager, get_memory_manager, reset_memory_manager
-from ankaloop.memory_http import HttpMemoryManager
+import devharness.config as config_module
+from devharness.config import DevHarnessConfig, MemoryConfig
+from devharness.memory import MemoryManager, get_memory_manager, reset_memory_manager
+from devharness.memory_http import HttpMemoryManager
 
 # --- Fixtures ---
 
@@ -270,7 +270,7 @@ class TestDegradation:
         assert "queued_at" in entries[0]
 
     def test_staged_writes_flush_in_order_on_recovery(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-        monkeypatch.setattr("ankaloop.memory_http._FLUSH_COOLDOWN_SECONDS", 0)
+        monkeypatch.setattr("devharness.memory_http._FLUSH_COOLDOWN_SECONDS", 0)
         state = {"up": False}
         seen: list[dict] = []
 
@@ -292,7 +292,7 @@ class TestDegradation:
         assert not (tmp_path / "outbox.jsonl").exists()
 
     def test_replay_stops_when_remote_still_down(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-        monkeypatch.setattr("ankaloop.memory_http._FLUSH_COOLDOWN_SECONDS", 0)
+        monkeypatch.setattr("devharness.memory_http._FLUSH_COOLDOWN_SECONDS", 0)
         manager = make_manager(down_handler, tmp_path)
         assert manager.write_long_term("v1") is False
         assert manager.write_long_term("v2") is False
@@ -305,7 +305,7 @@ class TestDegradation:
         The remote keeps rejecting the staged PUT while it would accept the new
         POST; the new write must queue behind the stuck one, not jump ahead.
         """
-        monkeypatch.setattr("ankaloop.memory_http._FLUSH_COOLDOWN_SECONDS", 0)
+        monkeypatch.setattr("devharness.memory_http._FLUSH_COOLDOWN_SECONDS", 0)
         state = {"long_term_up": False}
         posted: list[dict] = []
         put: list[dict] = []
@@ -335,8 +335,8 @@ class TestDegradation:
         assert not (tmp_path / "outbox.jsonl").exists()
 
     def test_outbox_capped(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-        monkeypatch.setattr("ankaloop.memory_http.MAX_OUTBOX_ENTRIES", 5)
-        monkeypatch.setattr("ankaloop.memory_http._FLUSH_COOLDOWN_SECONDS", 10**9)
+        monkeypatch.setattr("devharness.memory_http.MAX_OUTBOX_ENTRIES", 5)
+        monkeypatch.setattr("devharness.memory_http._FLUSH_COOLDOWN_SECONDS", 10**9)
         manager = make_manager(down_handler, tmp_path)
         for i in range(8):
             manager.write_long_term(f"v{i}")
@@ -348,8 +348,8 @@ class TestDegradation:
 # --- Tests: backend selection ---
 
 
-def _config_with_memory(memory: MemoryConfig | None) -> AnkaloopConfig:
-    return AnkaloopConfig(servers={}, memory=memory)
+def _config_with_memory(memory: MemoryConfig | None) -> DevHarnessConfig:
+    return DevHarnessConfig(servers={}, memory=memory)
 
 
 class TestBackendSelection:
@@ -392,7 +392,7 @@ class TestBackendSelection:
             "load_config",
             lambda: _config_with_memory(MemoryConfig(backend="http", url="https://memory.test")),
         )
-        monkeypatch.setenv("ANKA_MEMORY_TOKEN", "env-token")
+        monkeypatch.setenv("DEVHARNESS_MEMORY_TOKEN", "env-token")
         manager = get_memory_manager(tmp_path)
         assert isinstance(manager, HttpMemoryManager)
         assert manager._client.headers["Authorization"] == "Bearer env-token"
@@ -403,7 +403,7 @@ class TestBackendSelection:
             "load_config",
             lambda: _config_with_memory(MemoryConfig(backend="http", url="https://memory.test", token="toml-token")),
         )
-        monkeypatch.setenv("ANKA_MEMORY_TOKEN", "env-token")
+        monkeypatch.setenv("DEVHARNESS_MEMORY_TOKEN", "env-token")
         manager = get_memory_manager(tmp_path)
         assert isinstance(manager, HttpMemoryManager)
         assert manager._client.headers["Authorization"] == "Bearer toml-token"

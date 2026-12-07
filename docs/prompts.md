@@ -1,6 +1,6 @@
-# AnkaLoop Prompt Templates System
+# DevHarness Prompt Templates System
 
-AnkaLoop 使用模板化的 system prompt 系统，支持：
+DevHarness 使用模板化的 system prompt 系统，支持：
 
 - **结构化的 Prompt 区块**：`<critical_rules>`, `<workflow>`, `<editing_files>` 等
 - **模型特定优化**：为 Claude 提供专门的 prompt（扩展思考指导）
@@ -20,7 +20,7 @@ AnkaLoop 使用模板化的 system prompt 系统，支持：
 ## 目录结构
 
 ```
-src/ankaloop/prompts/
+src/devharness/prompts/
 ├── __init__.py          # 模块导出
 ├── manager.py           # PromptManager 和 PromptContext 类
 └── templates/           # Prompt 模板文件
@@ -37,7 +37,7 @@ src/ankaloop/prompts/
 ### 基本用法
 
 ```python
-from ankaloop.prompts import PromptContext, get_prompt_manager
+from devharness.prompts import PromptContext, get_prompt_manager
 
 # 创建上下文
 context = PromptContext.from_environment(
@@ -68,7 +68,7 @@ prompt = pm.get_system_prompt(context, template_name="coder")
 ### 获取子代理 Prompt
 
 ```python
-from ankaloop.agent_spec import get_subagent_spec
+from devharness.agent_spec import get_subagent_spec
 
 # 获取 explorer 子代理配置
 explorer_spec = get_subagent_spec(
@@ -81,7 +81,7 @@ explorer_spec = get_subagent_spec(
 ### 列出可用模板
 
 ```python
-from ankaloop.agent_spec import list_available_templates
+from devharness.agent_spec import list_available_templates
 
 templates = list_available_templates()
 # ['coder', 'coder_anthropic', 'coder_gemini', 'explorer', 'initialize', 'planner']
@@ -125,7 +125,7 @@ ${memory_section}
 
 ## 自定义模板
 
-1. 在 `src/ankaloop/prompts/templates/` 目录下创建新模板文件
+1. 在 `src/devharness/prompts/templates/` 目录下创建新模板文件
 2. 使用 `.md` 或 `.txt` 扩展名
 3. 模板会自动被发现和加载
 

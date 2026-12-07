@@ -4,7 +4,7 @@ This workflow demonstrates how DevOps and Security agents can collaborate to cre
 
 > **Illustrative example:** The generated configurations, compliance language, and
 > production-readiness statements below are hypothetical workflow output. They are not audited,
-> certified, or evidence that AnkaLoop itself meets a compliance or production benchmark.
+> certified, or evidence that DevHarness itself meets a compliance or production benchmark.
 
 ## Workflow Overview
 
@@ -401,17 +401,17 @@ DevOps Engineer: Perfect! Your secure CI/CD pipeline is now complete with all se
 
 1. **Start the DevOps Engineer agent:**
    ```bash
-   anka --agent examples/agents/devops-engineer.yaml
+   devharness --agent examples/agents/devops-engineer.yaml
    ```
 
 2. **Ensure supporting agents are available:**
    ```bash
-   cp examples/agents/security-auditor.yaml ~/.config/ankaloop/agents/
-   cp examples/agents/documentation-writer.yaml ~/.config/ankaloop/agents/
+   cp examples/agents/security-auditor.yaml ~/.config/devharness/agents/
+   cp examples/agents/documentation-writer.yaml ~/.config/devharness/agents/
    ```
 
 3. **Provide your application requirements and security needs**
 
    Delegation happens through the built-in `task` tool when the active agent has `can_delegate: true`.
 
-This workflow demonstrates how AnkaLoop can handle complex DevOps projects with comprehensive security integration through specialized agent collaboration.
+This workflow demonstrates how DevHarness can handle complex DevOps projects with comprehensive security integration through specialized agent collaboration.

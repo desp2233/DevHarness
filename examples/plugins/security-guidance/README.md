@@ -82,17 +82,17 @@ Why this is dangerous and what to do instead.
 
 1. Copy to your project:
    ```bash
-   cp -r examples/plugins/security-guidance .ankaloop/plugins/
+   cp -r examples/plugins/security-guidance .devharness/plugins/
    ```
 
 2. Or copy to user config:
    ```bash
-   cp -r examples/plugins/security-guidance ~/.config/ankaloop/plugins/
+   cp -r examples/plugins/security-guidance ~/.config/devharness/plugins/
    ```
 
 ## Customization
 
-Create your own hooks in `.ankaloop/hooks/` or `.ankaloop/plugins/*/hooks/`:
+Create your own hooks in `.devharness/hooks/` or `.devharness/plugins/*/hooks/`:
 
 ```markdown
 ---
@@ -114,8 +114,8 @@ Please ensure you have:
 
 ## Requirements
 
-- AnkaLoop v0.14.0 or later (with Markdown hook support)
+- DevHarness v0.14.0 or later (with Markdown hook support)
 
 ## Author
 
-AnkaLoop Team
+DevHarness Team

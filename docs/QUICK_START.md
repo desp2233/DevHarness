@@ -10,27 +10,27 @@
 ### Install and run
 
 ```bash
-python -m pip install ankaloop
-anka init
-anka
+python -m pip install devharness
+devharness init
+devharness
 
 # Run one task and exit
-anka --once "summarize this repository"
+devharness --once "summarize this repository"
 ```
 
-`ankaloop` is the package name. Installation provides the `anka` command (recommended) and
-the `ankaloop` command. The initialization wizard stores configuration in
-`~/.config/ankaloop/config.toml`. Alternatively, run without installing via `uvx ankaloop init`
-and `uvx ankaloop`.
+`devharness` is the package name. Installation provides the `devharness` command (recommended) and
+the `devharness` command. The initialization wizard stores configuration in
+`~/.config/devharness/config.toml`. Alternatively, run without installing via `uvx devharness init`
+and `uvx devharness`.
 
-Telegram support is optional: `python -m pip install "ankaloop[telegram]"`. Provider support,
+Telegram support is optional: `python -m pip install "devharness[telegram]"`. Provider support,
 including Anthropic, is included in the base package; do not install an `anthropic` extra.
 
 ### Terminal integration (Herdr / OSC 7501)
 
 Terminal hosts such as [Herdr](https://herdr.dev) list running agents in a sidebar panel, but
 only for programs that report their state with the *Program Status Protocol* (OSC 7501). The
-interactive CLI reports it, so AnkaLoop appears in that panel with the right state:
+interactive CLI reports it, so DevHarness appears in that panel with the right state:
 
 | Moment | Reported state |
 |--------|----------------|
@@ -43,22 +43,22 @@ The sequence is written directly to `/dev/tty` (never to stdout, so piped or cap
 unaffected) and is silently skipped when there is no controlling terminal, on Windows, or when
 writes fail. Other terminals ignore unknown OSC sequences.
 
-To turn reporting off, set `ANKALOOP_PROGRAM_STATUS` to `0`, `false`, `off`, `no`, or
+To turn reporting off, set `DEVHARNESS_PROGRAM_STATUS` to `0`, `false`, `off`, `no`, or
 `disabled`:
 
 ```bash
-ANKALOOP_PROGRAM_STATUS=0 anka
+DEVHARNESS_PROGRAM_STATUS=0 devharness
 ```
 
-To give the entry a custom name and icon in Herdr, register the `ankaloop` program in
+To give the entry a custom name and icon in Herdr, register the `devharness` program in
 `~/.config/herdr-app/programs.json`. One-shot runs (`--once`) do not report a status.
 
 ## For Contributors
 
 ### 1. Clone and Setup
 ```bash
-git clone https://github.com/tao12345666333/ankaloop.git
-cd ankaloop
+git clone https://github.com/desp2233/DevHarness.git
+cd devharness
 
 # Install with development dependencies
 pip install -e ".[dev]"
@@ -126,7 +126,7 @@ git push origin feature/my-feature
 ```python
 # tests/test_myfeature.py
 import pytest
-from ankaloop.myfeature import MyClass
+from devharness.myfeature import MyClass
 
 def test_my_feature():
     obj = MyClass()
@@ -136,7 +136,7 @@ def test_my_feature():
 
 ### Adding a New Tool
 ```python
-# src/ankaloop/tools.py
+# src/devharness/tools.py
 class MyNewTool(BaseTool):
     @property
     def name(self) -> str:

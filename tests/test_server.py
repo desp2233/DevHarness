@@ -1,4 +1,4 @@
-"""Tests for AnkaLoop Server module."""
+"""Tests for DevHarness Server module."""
 
 import asyncio
 import json
@@ -8,10 +8,10 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from ankaloop.server import ServerConfig, create_app
-from ankaloop.server.config import AuthConfig, get_server_config, is_loopback_host
-from ankaloop.server.models import SessionStatus
-from ankaloop.server.session_manager import (
+from devharness.server import ServerConfig, create_app
+from devharness.server.config import AuthConfig, get_server_config, is_loopback_host
+from devharness.server.models import SessionStatus
+from devharness.server.session_manager import (
     ManagedSession,
     MaxSessionsReachedError,
     SessionAlreadyExistsError,
@@ -19,7 +19,7 @@ from ankaloop.server.session_manager import (
     SessionNotFoundError,
     get_session_manager,
 )
-from ankaloop.session_store import SessionTimelineStore
+from devharness.session_store import SessionTimelineStore
 
 
 @pytest.fixture
@@ -58,7 +58,7 @@ class TestHealthEndpoints:
         response = client.get("/")
         assert response.status_code == 200
         data = response.json()
-        assert data["name"] == "ankaloop-server"
+        assert data["name"] == "devharness-server"
         assert "version" in data
         assert data["api"] == "/api/v1"
 
@@ -76,7 +76,7 @@ class TestHealthEndpoints:
         response = client.get("/api/v1/info")
         assert response.status_code == 200
         data = response.json()
-        assert data["name"] == "ankaloop-server"
+        assert data["name"] == "devharness-server"
         assert "capabilities" in data
         assert "sessions" in data["capabilities"]
 
@@ -548,7 +548,7 @@ class TestEventBridge:
     @pytest.mark.asyncio
     async def test_event_bridge_creation(self):
         """Test event bridge can be created."""
-        from ankaloop.server.event_bridge import EventBridge, get_event_bridge
+        from devharness.server.event_bridge import EventBridge, get_event_bridge
 
         bridge = get_event_bridge()
         assert bridge is not None
@@ -557,7 +557,7 @@ class TestEventBridge:
     @pytest.mark.asyncio
     async def test_emit_tool_event(self):
         """Test emitting tool events."""
-        from ankaloop.server.event_bridge import emit_tool_event
+        from devharness.server.event_bridge import emit_tool_event
 
         # Should not raise
         await emit_tool_event(
@@ -588,7 +588,7 @@ class TestConnectionManager:
 
     def test_connection_stats_initial(self):
         """Test initial connection stats are empty."""
-        from ankaloop.server.websocket import ConnectionManager
+        from devharness.server.websocket import ConnectionManager
 
         manager = ConnectionManager()
         stats = manager.get_connection_stats()
@@ -600,7 +600,7 @@ class TestConnectionManager:
 
     def test_session_connection_count(self):
         """Test getting connection count for specific session."""
-        from ankaloop.server.websocket import ConnectionManager
+        from devharness.server.websocket import ConnectionManager
 
         manager = ConnectionManager()
         count = manager.get_session_connection_count("nonexistent-session")
@@ -608,7 +608,7 @@ class TestConnectionManager:
 
     @pytest.mark.asyncio
     async def test_writes_to_one_connection_are_serialized(self):
-        from ankaloop.server.websocket import ConnectionManager
+        from devharness.server.websocket import ConnectionManager
 
         class FakeWebSocket:
             def __init__(self):
@@ -644,7 +644,7 @@ class TestConnectionManager:
 
     @pytest.mark.asyncio
     async def test_slow_connection_closes_when_outbound_queue_is_full(self):
-        from ankaloop.server.websocket import ConnectionManager
+        from devharness.server.websocket import ConnectionManager
 
         class SlowWebSocket:
             def __init__(self):
@@ -685,7 +685,7 @@ class TestCollaborationEvents:
     @pytest.mark.asyncio
     async def test_emit_prompt_received(self):
         """Test emitting prompt received event."""
-        from ankaloop.server.event_bridge import get_event_bridge
+        from devharness.server.event_bridge import get_event_bridge
 
         bridge = get_event_bridge()
 
@@ -700,7 +700,7 @@ class TestCollaborationEvents:
     @pytest.mark.asyncio
     async def test_emit_prompt_received_truncates_long_content(self):
         """Test that long content is truncated in prompt received event."""
-        from ankaloop.server.event_bridge import get_event_bridge
+        from devharness.server.event_bridge import get_event_bridge
 
         bridge = get_event_bridge()
 
@@ -714,7 +714,7 @@ class TestCollaborationEvents:
     @pytest.mark.asyncio
     async def test_emit_prompt_started(self):
         """Test emitting prompt started event."""
-        from ankaloop.server.event_bridge import get_event_bridge
+        from devharness.server.event_bridge import get_event_bridge
 
         bridge = get_event_bridge()
 
@@ -726,7 +726,7 @@ class TestCollaborationEvents:
     @pytest.mark.asyncio
     async def test_emit_prompt_queued(self):
         """Test emitting prompt queued event."""
-        from ankaloop.server.event_bridge import get_event_bridge
+        from devharness.server.event_bridge import get_event_bridge
 
         bridge = get_event_bridge()
 
@@ -739,7 +739,7 @@ class TestCollaborationEvents:
     @pytest.mark.asyncio
     async def test_emit_prompt_rejected(self):
         """Test emitting prompt rejected event."""
-        from ankaloop.server.event_bridge import get_event_bridge
+        from devharness.server.event_bridge import get_event_bridge
 
         bridge = get_event_bridge()
 
@@ -755,14 +755,14 @@ class TestConflictStrategy:
 
     def test_conflict_strategy_enum(self):
         """Test ConflictStrategy enum values."""
-        from ankaloop.server.models import ConflictStrategy
+        from devharness.server.models import ConflictStrategy
 
         assert ConflictStrategy.QUEUE.value == "queue"
         assert ConflictStrategy.REJECT.value == "reject"
 
     def test_prompt_request_has_conflict_strategy(self):
         """Test PromptRequest includes conflict_strategy field."""
-        from ankaloop.server.models import ConflictStrategy, PromptRequest
+        from devharness.server.models import ConflictStrategy, PromptRequest
 
         # Default is QUEUE
         req = PromptRequest(content="test")
@@ -774,7 +774,7 @@ class TestConflictStrategy:
 
     def test_new_event_types_exist(self):
         """Test that new collaboration event types exist."""
-        from ankaloop.server.models import EventType
+        from devharness.server.models import EventType
 
         # Verify new event types are available
         assert EventType.PROMPT_RECEIVED.value == "prompt.received"
@@ -821,7 +821,7 @@ class TestConflictStrategy:
 
     def test_prompt_returns_reasoning_content_next_to_response(self, client):
         """A turn's separated reasoning surfaces as a first-class field."""
-        from ankaloop.runtime import TurnOutput
+        from devharness.runtime import TurnOutput
 
         create_resp = client.post("/api/v1/sessions", json={"cwd": "/tmp"})
         session_id = create_resp.json()["id"]
@@ -849,22 +849,22 @@ class TestServeEnvVars:
     """Test serve command env-var and flag handling for host/port/api-key."""
 
     def test_env_vars_recognized_in_help(self):
-        """Typer exposes ANKA_HOST/ANKA_PORT/ANKA_API_KEY as envvar options."""
+        """Typer exposes DEVHARNESS_HOST/DEVHARNESS_PORT/DEVHARNESS_API_KEY as envvar options."""
         from typer.testing import CliRunner
 
-        from ankaloop.cli import app
+        from devharness.cli import app
 
         runner = CliRunner()
         result = runner.invoke(app, ["serve", "--help"])
         assert result.exit_code == 0
-        assert "ANKA_HOST" in result.output
-        assert "ANKA_PORT" in result.output
-        assert "ANKA_API_KEY" in result.output
+        assert "DEVHARNESS_HOST" in result.output
+        assert "DEVHARNESS_PORT" in result.output
+        assert "DEVHARNESS_API_KEY" in result.output
 
     def test_api_key_flag_enables_auth(self):
         """--api-key CLI flag builds ServerConfig with auth enabled."""
-        from ankaloop.cli import serve_command
-        from ankaloop.server.config import AuthConfig
+        from devharness.cli import serve_command
+        from devharness.server.config import AuthConfig
 
         original_run = None
 
@@ -873,10 +873,10 @@ class TestServeEnvVars:
         def fake_run_server(**kwargs):
             captured.update(kwargs)
 
-        import ankaloop.server
+        import devharness.server
 
-        original_run = ankaloop.server.run_server
-        ankaloop.server.run_server = fake_run_server
+        original_run = devharness.server.run_server
+        devharness.server.run_server = fake_run_server
         try:
             serve_command(
                 host="0.0.0.0",
@@ -887,7 +887,7 @@ class TestServeEnvVars:
                 telegram_enabled=False,
             )
         finally:
-            ankaloop.server.run_server = original_run
+            devharness.server.run_server = original_run
 
         auth = captured.get("auth")
         assert auth is not None

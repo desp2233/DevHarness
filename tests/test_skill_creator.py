@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from ankaloop.skills import SkillManager, SkillMetadata, reset_skill_manager
+from devharness.skills import SkillManager, SkillMetadata, reset_skill_manager
 
 # --- Fixtures ---
 
@@ -117,7 +117,7 @@ class TestPrecedenceOrder:
         sm = SkillManager()
 
         # Create project-level skill
-        project_skill_dir = tmp_path / ".ankaloop" / "skills" / "skill-creator"
+        project_skill_dir = tmp_path / ".devharness" / "skills" / "skill-creator"
         project_skill_dir.mkdir(parents=True)
         (project_skill_dir / "SKILL.md").write_text(
             "---\nname: skill-creator\ndescription: Project override\n---\n\nProject body."
@@ -196,7 +196,7 @@ class TestInitSkillScript:
         return (
             Path(__file__).resolve().parent.parent
             / "src"
-            / "ankaloop"
+            / "devharness"
             / "builtin_skills"
             / "skill-creator"
             / "scripts"
@@ -264,7 +264,7 @@ class TestValidateSkillScript:
         return (
             Path(__file__).resolve().parent.parent
             / "src"
-            / "ankaloop"
+            / "devharness"
             / "builtin_skills"
             / "skill-creator"
             / "scripts"
@@ -326,7 +326,7 @@ class TestValidateSkillScript:
     def test_validates_builtin_skill_creator(self, validate_script: Path):
         """The bundled skill-creator itself passes validation."""
         builtin_skill_dir = (
-            Path(__file__).resolve().parent.parent / "src" / "ankaloop" / "builtin_skills" / "skill-creator"
+            Path(__file__).resolve().parent.parent / "src" / "devharness" / "builtin_skills" / "skill-creator"
         )
         result = subprocess.run(
             [sys.executable, str(validate_script), str(builtin_skill_dir)],

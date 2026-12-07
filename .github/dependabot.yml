@@ -11,7 +11,7 @@ updates:
           - "*"
 
   # Keep pyproject.toml constraints and uv.lock fresh.
-  # Dependabot detects ankaloop as a library (published on PyPI) and widens
+  # Dependabot detects devharness as a library (published on PyPI) and widens
   # version ranges instead of raising the lower bounds.
   - package-ecosystem: "uv"
     directory: "/"

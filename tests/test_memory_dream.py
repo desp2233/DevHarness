@@ -3,8 +3,8 @@ import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from ankaloop.memory import get_memory_manager, reset_memory_manager
-from ankaloop.memory_dream import DREAM_LOCK_STALE_SECONDS, DREAM_MAX_EVENTS, MemoryDreamer
+from devharness.memory import get_memory_manager, reset_memory_manager
+from devharness.memory_dream import DREAM_LOCK_STALE_SECONDS, DREAM_MAX_EVENTS, MemoryDreamer
 
 
 class _FakeClient:

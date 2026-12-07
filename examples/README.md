@@ -1,6 +1,6 @@
-# AnkaLoop Examples
+# DevHarness Examples
 
-This directory contains ready-to-use examples that demonstrate the various capabilities of AnkaLoop. These examples are designed to help you get started quickly and understand how to leverage different features of the system.
+This directory contains ready-to-use examples that demonstrate the various capabilities of DevHarness. These examples are designed to help you get started quickly and understand how to leverage different features of the system.
 
 ## 📁 Directory Structure
 
@@ -33,17 +33,17 @@ Agent specifications define the behavior, capabilities, and system prompts for d
 
 1. **Copy an agent spec to your project:**
    ```bash
-   cp examples/agents/web-developer.yaml ~/.config/ankaloop/agents/
+   cp examples/agents/web-developer.yaml ~/.config/devharness/agents/
    ```
 
-2. **Use the agent with AnkaLoop:**
+2. **Use the agent with DevHarness:**
    ```bash
-   anka --agent web-developer
+   devharness --agent web-developer
    ```
 
 3. **Or use it directly from the examples directory:**
    ```bash
-   anka --agent examples/agents/web-developer.yaml
+   devharness --agent examples/agents/web-developer.yaml
    ```
 
 ### Creating Custom Agents
@@ -80,17 +80,17 @@ Slash commands provide quick shortcuts for common tasks. These examples demonstr
 1. **Copy commands to your configuration:**
    ```bash
    # User-level commands
-   cp examples/commands/*.toml ~/.config/ankaloop/commands/
+   cp examples/commands/*.toml ~/.config/devharness/commands/
 
    # Project-level commands
-   mkdir -p .ankaloop/commands
-   cp examples/commands/*.toml .ankaloop/commands/
+   mkdir -p .devharness/commands
+   cp examples/commands/*.toml .devharness/commands/
    ```
 
-2. **Use commands in AnkaLoop:**
+2. **Use commands in DevHarness:**
    ```
-   AnkaLoop> /debug "My function is not working"
-   AnkaLoop> /docker:build "Optimize my Dockerfile"
+   DevHarness> /debug "My function is not working"
+   DevHarness> /docker:build "Optimize my Dockerfile"
    ```
 
 ### Creating Custom Commands
@@ -127,17 +127,17 @@ Skills provide specialized knowledge and behavior patterns to agents. These exam
 1. **Copy skills to your configuration:**
    ```bash
    # User-level skills
-   cp -r examples/skills/* ~/.config/ankaloop/skills/
+   cp -r examples/skills/* ~/.config/devharness/skills/
 
    # Project-level skills
-   mkdir -p .ankaloop/skills
-   cp -r examples/skills/* .ankaloop/skills/
+   mkdir -p .devharness/skills
+   cp -r examples/skills/* .devharness/skills/
    ```
 
 2. **Activate skills in your agent or during conversation:**
    ```
-   AnkaLoop> Activate the react-developer skill
-   AnkaLoop> I need help with React hooks
+   DevHarness> Activate the react-developer skill
+   DevHarness> I need help with React hooks
    ```
 
 ### Creating Custom Skills
@@ -162,7 +162,7 @@ Detailed documentation about the skill, including:
 
 ## 🪝 Hooks (`hooks/`)
 
-Hooks provide automation and validation capabilities that run at various points in the AnkaLoop workflow. These examples demonstrate different hook configurations for common automation needs.
+Hooks provide automation and validation capabilities that run at various points in the DevHarness workflow. These examples demonstrate different hook configurations for common automation needs.
 
 ### Available Hook Examples
 
@@ -184,9 +184,9 @@ Hooks provide automation and validation capabilities that run at various points 
 
 1. **Copy hook configuration:**
    ```bash
-   cp examples/hooks/automated-testing.toml ~/.config/ankaloop/hooks.toml
+   cp examples/hooks/automated-testing.toml ~/.config/devharness/hooks.toml
    # or for project-specific hooks
-   cp examples/hooks/automated-testing.toml .ankaloop/hooks.toml
+   cp examples/hooks/automated-testing.toml .devharness/hooks.toml
    ```
 
 2. **Make hook scripts executable:**
@@ -212,68 +212,68 @@ enabled = true
 
 ## 🔄 Multi-Agent Workflows
 
-AnkaLoop supports multi-agent workflows where agents can delegate tasks to specialized subagents. Here are some example workflows:
+DevHarness supports multi-agent workflows where agents can delegate tasks to specialized subagents. Here are some example workflows:
 
 ### Example 1: Web Development with Security Review
 ```bash
 # Start with web-developer agent
-anka --agent web-developer
+devharness --agent web-developer
 
 # In the conversation, the agent can delegate to security-auditor:
-AnkaLoop> "Create a login form and have it security reviewed"
+DevHarness> "Create a login form and have it security reviewed"
 ```
 
 ### Example 2: Data Science with Documentation
 ```bash
 # Use data-scientist agent
-anka --agent data-scientist
+devharness --agent data-scientist
 
 # The agent can delegate to documentation-writer:
-AnkaLoop> "Analyze this dataset and create comprehensive documentation"
+DevHarness> "Analyze this dataset and create comprehensive documentation"
 ```
 
 ### Example 3: DevOps with Security
 ```bash
 # Use devops-engineer agent
-anka --agent devops-engineer
+devharness --agent devops-engineer
 
 # The agent can delegate to security-auditor:
-AnkaLoop> "Set up a CI/CD pipeline and ensure it meets security standards"
+DevHarness> "Set up a CI/CD pipeline and ensure it meets security standards"
 ```
 
 ## 🛠️ Setup and Configuration
 
 ### Quick Setup
 
-1. **Initialize AnkaLoop configuration:**
+1. **Initialize DevHarness configuration:**
    ```bash
-   anka init
+   devharness init
    ```
 
 2. **Copy examples to your configuration:**
    ```bash
    # Copy all examples
-   cp -r examples/agents/* ~/.config/ankaloop/agents/
-   cp -r examples/commands/* ~/.config/ankaloop/commands/
-   cp -r examples/skills/* ~/.config/ankaloop/skills/
-   cp examples/hooks/*.toml ~/.config/ankaloop/
+   cp -r examples/agents/* ~/.config/devharness/agents/
+   cp -r examples/commands/* ~/.config/devharness/commands/
+   cp -r examples/skills/* ~/.config/devharness/skills/
+   cp examples/hooks/*.toml ~/.config/devharness/
    ```
 
-3. **Start using AnkaLoop with examples:**
+3. **Start using DevHarness with examples:**
    ```bash
-   anka --agent web-developer
+   devharness --agent web-developer
    ```
 
 ### Project-Specific Configuration
 
-For project-specific configurations, create a `.ankaloop` directory in your project root:
+For project-specific configurations, create a `.devharness` directory in your project root:
 
 ```bash
-mkdir -p .ankaloop/{agents,commands,skills}
-cp -r examples/agents/* .ankaloop/agents/
-cp -r examples/commands/* .ankaloop/commands/
-cp -r examples/skills/* .ankaloop/skills/
-cp examples/hooks.toml .ankaloop/
+mkdir -p .devharness/{agents,commands,skills}
+cp -r examples/agents/* .devharness/agents/
+cp -r examples/commands/* .devharness/commands/
+cp -r examples/skills/* .devharness/skills/
+cp examples/hooks.toml .devharness/
 ```
 
 ## 📚 Best Practices
@@ -321,7 +321,7 @@ To contribute new examples:
 
 ## 📖 Additional Resources
 
-- [AnkaLoop Main Documentation](../README.md)
+- [DevHarness Main Documentation](../README.md)
 - [Agent Capabilities](../docs/design/phase2-agent-capabilities.md)
 - [Commands and Skills Guide](../docs/skills-and-commands.md)
 - [Hooks System Guide](../docs/hooks.md)
@@ -338,10 +338,10 @@ To contribute new examples:
 
 ### Getting Help
 
-- Check the [AnkaLoop documentation](../README.md)
+- Check the [DevHarness documentation](../README.md)
 - Review the setup and notes in the [main documentation](../README.md)
 - Open an issue on the GitHub repository
 
 ---
 
-Happy coding with AnkaLoop! 🚀
+Happy coding with DevHarness! 🚀

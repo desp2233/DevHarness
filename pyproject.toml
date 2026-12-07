@@ -1,12 +1,9 @@
 [project]
-name = "ankaloop"
+name = "devharness"
 version = "0.18.8"
-description = "AnkaLoop is an out-of-the-box coding-agent runtime for terminal, server, and Telegram, with built-in tools, subagents, skills, memory, MCP, hooks, and automation."
+description = "DevHarness is an out-of-the-box coding-agent runtime for terminal, server, and Telegram, with built-in tools, subagents, skills, memory, MCP, hooks, and automation."
 readme = "README.md"
 requires-python = ">=3.11"
-authors = [
-  { name = "tao" }
-]
 license = { text = "Apache-2.0" }
 keywords = [
   "ai",
@@ -73,23 +70,22 @@ dev = [
 ]
 
 [project.scripts]
-anka = "ankaloop.cli:app"
-ankaloop = "ankaloop.cli:app"
+devharness = "devharness.cli:app"
 
 [project.urls]
-Homepage = "https://github.com/tao12345666333/ankaloop"
-Repository = "https://github.com/tao12345666333/ankaloop"
-Issues = "https://github.com/tao12345666333/ankaloop/issues"
+Homepage = "https://github.com/desp2233/DevHarness"
+Repository = "https://github.com/desp2233/DevHarness"
+Issues = "https://github.com/desp2233/DevHarness/issues"
 
 [build-system]
 requires = ["hatchling>=1.25.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/ankaloop"]
+packages = ["src/devharness"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/ankaloop"]
+include = ["src/devharness"]
 
 [tool.ruff]
 line-length = 100

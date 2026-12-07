@@ -2,13 +2,13 @@
 
 ## Overview
 
-AnkaLoop follows Python best practices with a clear separation of concerns:
+DevHarness follows Python best practices with a clear separation of concerns:
 
 ```
-AnkaLoop/
-├── src/ankaloop/              # Main package source code
+DevHarness/
+├── src/devharness/              # Main package source code
 │   ├── __init__.py        # Package initialization
-│   ├── __main__.py        # Entry point for python -m ankaloop
+│   ├── __main__.py        # Entry point for python -m devharness
 │   ├── cli.py             # CLI interface (Typer)
 │   ├── agent.py           # Agent orchestration logic
 │   ├── agent_spec.py      # Agent specification handling

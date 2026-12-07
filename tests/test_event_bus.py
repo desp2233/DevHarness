@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from ankaloop.event_bus import (
+from devharness.event_bus import (
     Event,
     EventBus,
     EventHandler,

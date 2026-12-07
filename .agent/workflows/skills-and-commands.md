@@ -4,18 +4,18 @@ description: How to create and use custom skills and slash commands
 
 # Creating Skills and Slash Commands
 
-This workflow explains how to create custom skills and slash commands for AnkaLoop.
+This workflow explains how to create custom skills and slash commands for DevHarness.
 
 ## Creating a Skill
 
 1. Create a skill directory:
    ```bash
-   mkdir -p ~/.config/ankaloop/skills/my-skill
+   mkdir -p ~/.config/devharness/skills/my-skill
    ```
 
 2. Create a SKILL.md file with YAML frontmatter:
    ```bash
-   cat > ~/.config/ankaloop/skills/my-skill/SKILL.md << 'EOF'
+   cat > ~/.config/devharness/skills/my-skill/SKILL.md << 'EOF'
    ---
    name: my-skill
    description: My custom skill description
@@ -27,7 +27,7 @@ This workflow explains how to create custom skills and slash commands for AnkaLo
    EOF
    ```
 
-3. In AnkaLoop CLI, activate the skill:
+3. In DevHarness CLI, activate the skill:
    ```
    /skills activate my-skill
    ```
@@ -36,14 +36,14 @@ This workflow explains how to create custom skills and slash commands for AnkaLo
 
 1. Create a command file:
    ```bash
-   mkdir -p ~/.config/ankaloop/commands
-   cat > ~/.config/ankaloop/commands/mycommand.toml << 'EOF'
+   mkdir -p ~/.config/devharness/commands
+   cat > ~/.config/devharness/commands/mycommand.toml << 'EOF'
    description = "My custom command"
    prompt = "Your prompt template here with {{args}} placeholder"
    EOF
    ```
 
-2. Use it in AnkaLoop CLI:
+2. Use it in DevHarness CLI:
    ```
    /mycommand your arguments here
    ```

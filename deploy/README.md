@@ -1,18 +1,18 @@
-# AnkaLoop deployment
+# DevHarness deployment
 
 One directory per deployment target. Each mode is self-contained; pick the one
-that matches where you want AnkaLoop to run.
+that matches where you want DevHarness to run.
 
 | Directory | Target | Self-restart in place | Process model |
 | --- | --- | --- | --- |
-| `docker/` | Docker / Docker Compose | Yes (`/docker:restart`) | tini → supervisor → `anka serve` |
-| `vm/` | Bare Linux VM (systemd, no Docker) | Yes (`/vm:restart`) | systemd → supervisor → `anka serve` |
-| `k8s/` | Kubernetes | Yes (`/k8s:restart`) | tini → supervisor (ConfigMap) → gmi-entrypoint → `anka serve` |
-| `gmi/` | GMI Cloud AgentBox | Platform-managed | gmi-entrypoint → `anka serve` |
+| `docker/` | Docker / Docker Compose | Yes (`/docker:restart`) | tini → supervisor → `devharness serve` |
+| `vm/` | Bare Linux VM (systemd, no Docker) | Yes (`/vm:restart`) | systemd → supervisor → `devharness serve` |
+| `k8s/` | Kubernetes | Yes (`/k8s:restart`) | tini → supervisor (ConfigMap) → gmi-entrypoint → `devharness serve` |
+| `gmi/` | GMI Cloud AgentBox | Platform-managed | gmi-entrypoint → `devharness serve` |
 
 ## Self-restart (in-place)
 
-`docker/`, `vm/`, and `k8s/` share the same supervisor design: AnkaLoop runs as
+`docker/`, `vm/`, and `k8s/` share the same supervisor design: DevHarness runs as
 a child process, and a marker file + SIGTERM restarts it **without** the
 container/pod/service exiting. This means:
 
@@ -30,6 +30,6 @@ placeholders. Copy `*.example` files to a gitignored local file and fill in
 real values:
 
 - `deploy/k8s/secret.example.yaml` → `deploy/k8s/secret.yaml` (gitignored)
-- `deploy/vm/ankaloop.env.example` → `deploy/vm/ankaloop.env` (gitignored)
+- `deploy/vm/devharness.env.example` → `deploy/vm/devharness.env` (gitignored)
 
 See each directory's README for details.

@@ -136,9 +136,9 @@ The command will guide you through the entire process interactively.
 
 ## Requirements
 
-- AnkaLoop v0.14.0 or later
+- DevHarness v0.14.0 or later
 - Access to the codebase you're developing
 
 ## Author
 
-AnkaLoop Team
+DevHarness Team

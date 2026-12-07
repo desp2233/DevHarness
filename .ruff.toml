@@ -27,7 +27,7 @@ ignore = [
 "tests/*" = ["F401", "F811"]
 
 [lint.isort]
-known-first-party = ["ankaloop"]
+known-first-party = ["devharness"]
 
 [format]
 quote-style = "double"

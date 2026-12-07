@@ -7,9 +7,9 @@ from unittest.mock import patch
 
 import pytest
 
-from ankaloop import tools as tools_module
-from ankaloop.config import AnkaloopConfig, ChatConfig
-from ankaloop.tools import (
+from devharness import tools as tools_module
+from devharness.config import DevHarnessConfig, ChatConfig
+from devharness.tools import (
     BashTool,
     GrepTool,
     ReadFileTool,
@@ -93,13 +93,13 @@ def test_registry_reports_unbindable_arguments_without_raw_typeerror():
 
 
 def test_edit_tool_enabled_controls_apply_patch_registry():
-    cfg = AnkaloopConfig(
+    cfg = DevHarnessConfig(
         servers={},
         chat=ChatConfig(write_tool_enabled=True, edit_tool_enabled=False),
     )
     with (
         patch.object(tools_module, "_default_registry", None),
-        patch("ankaloop.config.load_config", return_value=cfg),
+        patch("devharness.config.load_config", return_value=cfg),
     ):
         registry = get_tool_registry()
 
@@ -122,7 +122,7 @@ def test_web_search_tool_firecrawl_backend():
         }
     }
 
-    with patch("ankaloop.tools._firecrawl_search", return_value=response):
+    with patch("devharness.tools._firecrawl_search", return_value=response):
         result = tool.execute(query="firecrawl docs", backend="firecrawl", fetch_content=True)
 
     assert result.success
@@ -142,16 +142,16 @@ def test_web_tool_specs_hide_provider_details():
 
 
 def test_internal_web_provider_defaults_do_not_require_config(monkeypatch):
-    from ankaloop import config as config_module
-    from ankaloop import tools
+    from devharness import config as config_module
+    from devharness import tools
 
     monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
-    monkeypatch.delenv("ANKA_FIRECRAWL_API_KEY", raising=False)
+    monkeypatch.delenv("DEVHARNESS_FIRECRAWL_API_KEY", raising=False)
     monkeypatch.delenv("FIRECRAWL_OAUTH_TOKEN", raising=False)
     monkeypatch.setattr(
         config_module,
         "load_config",
-        lambda: config_module.AnkaloopConfig(servers={}, chat=None),
+        lambda: config_module.DevHarnessConfig(servers={}, chat=None),
     )
 
     assert tools._get_exa_server_config().url == "https://mcp.exa.ai/mcp"
@@ -160,11 +160,11 @@ def test_internal_web_provider_defaults_do_not_require_config(monkeypatch):
 
 def test_firecrawl_search_uses_mcp_when_no_api_key(monkeypatch):
     """Without an API key, the keyless MCP free tier is used (no REST call)."""
-    from ankaloop import tools
-    from ankaloop.config import Server
+    from devharness import tools
+    from devharness.config import Server
 
     monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
-    monkeypatch.delenv("ANKA_FIRECRAWL_API_KEY", raising=False)
+    monkeypatch.delenv("DEVHARNESS_FIRECRAWL_API_KEY", raising=False)
     monkeypatch.delenv("FIRECRAWL_OAUTH_TOKEN", raising=False)
     monkeypatch.setattr(tools, "_get_firecrawl_server_config", lambda: Server(url="https://mcp.firecrawl.dev/v2/mcp"))
 
@@ -172,8 +172,8 @@ def test_firecrawl_search_uses_mcp_when_no_api_key(monkeypatch):
         "data": {"web": [{"title": "Rust Async", "url": "https://rust-lang.org/async", "description": "async await"}]}
     }
     with (
-        patch("ankaloop.tools._call_firecrawl_mcp", return_value=mcp_response) as mcp_call,
-        patch("ankaloop.tools._call_firecrawl") as rest_call,
+        patch("devharness.tools._call_firecrawl_mcp", return_value=mcp_response) as mcp_call,
+        patch("devharness.tools._call_firecrawl") as rest_call,
     ):
         result = tools._firecrawl_search({"query": "rust async", "limit": 3})
 
@@ -187,16 +187,16 @@ def test_firecrawl_search_uses_mcp_when_no_api_key(monkeypatch):
 
 def test_firecrawl_search_uses_rest_when_api_key_set(monkeypatch):
     """With an API key set, the REST API is used (higher rate limits, full tools)."""
-    from ankaloop import tools
-    from ankaloop.config import Server
+    from devharness import tools
+    from devharness.config import Server
 
     monkeypatch.setenv("FIRECRAWL_API_KEY", "fc-test-key")
     monkeypatch.setattr(tools, "_get_firecrawl_server_config", lambda: Server(url="https://mcp.firecrawl.dev/v2/mcp"))
 
     rest_response = {"data": {"web": []}}
     with (
-        patch("ankaloop.tools._call_firecrawl", return_value=rest_response) as rest_call,
-        patch("ankaloop.tools._call_firecrawl_mcp") as mcp_call,
+        patch("devharness.tools._call_firecrawl", return_value=rest_response) as rest_call,
+        patch("devharness.tools._call_firecrawl_mcp") as mcp_call,
     ):
         result = tools._firecrawl_search({"query": "rust async", "limit": 3})
 
@@ -207,11 +207,11 @@ def test_firecrawl_search_uses_rest_when_api_key_set(monkeypatch):
 
 def test_web_search_tool_firecrawl_mcp_keyless(monkeypatch):
     """End-to-end: firecrawl backend routes through MCP when no API key is set."""
-    from ankaloop import tools
-    from ankaloop.config import Server
+    from devharness import tools
+    from devharness.config import Server
 
     monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
-    monkeypatch.delenv("ANKA_FIRECRAWL_API_KEY", raising=False)
+    monkeypatch.delenv("DEVHARNESS_FIRECRAWL_API_KEY", raising=False)
     monkeypatch.delenv("FIRECRAWL_OAUTH_TOKEN", raising=False)
     monkeypatch.setattr(tools, "_get_firecrawl_server_config", lambda: Server(url="https://mcp.firecrawl.dev/v2/mcp"))
 
@@ -220,9 +220,9 @@ def test_web_search_tool_firecrawl_mcp_keyless(monkeypatch):
     }
     tool = WebSearchTool()
     with (
-        patch("ankaloop.tools._call_exa_tool", side_effect=Exception("exa unavailable")),
-        patch("ankaloop.tools._call_firecrawl_mcp", return_value=mcp_response) as mcp_call,
-        patch("ankaloop.tools._call_firecrawl") as rest_call,
+        patch("devharness.tools._call_exa_tool", side_effect=Exception("exa unavailable")),
+        patch("devharness.tools._call_firecrawl_mcp", return_value=mcp_response) as mcp_call,
+        patch("devharness.tools._call_firecrawl") as rest_call,
     ):
         result = tool.execute(query="python docs", backend="auto")
 
@@ -234,11 +234,11 @@ def test_web_search_tool_firecrawl_mcp_keyless(monkeypatch):
 
 def test_web_fetch_tool_firecrawl_mcp_keyless(monkeypatch):
     """web_fetch firecrawl fallback uses MCP keyless tier without an API key."""
-    from ankaloop import tools
-    from ankaloop.config import Server
+    from devharness import tools
+    from devharness.config import Server
 
     monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
-    monkeypatch.delenv("ANKA_FIRECRAWL_API_KEY", raising=False)
+    monkeypatch.delenv("DEVHARNESS_FIRECRAWL_API_KEY", raising=False)
     monkeypatch.delenv("FIRECRAWL_OAUTH_TOKEN", raising=False)
     monkeypatch.setattr(tools, "_get_firecrawl_server_config", lambda: Server(url="https://mcp.firecrawl.dev/v2/mcp"))
 
@@ -250,9 +250,9 @@ def test_web_fetch_tool_firecrawl_mcp_keyless(monkeypatch):
     }
     tool = WebFetchTool()
     with (
-        patch("ankaloop.tools._call_exa_tool", side_effect=Exception("exa unavailable")),
-        patch("ankaloop.tools._call_firecrawl_mcp", return_value=mcp_response) as mcp_call,
-        patch("ankaloop.tools._call_firecrawl") as rest_call,
+        patch("devharness.tools._call_exa_tool", side_effect=Exception("exa unavailable")),
+        patch("devharness.tools._call_firecrawl_mcp", return_value=mcp_response) as mcp_call,
+        patch("devharness.tools._call_firecrawl") as rest_call,
     ):
         result = tool.execute(url="https://example.com", backend="auto")
 
@@ -275,8 +275,8 @@ def test_web_fetch_tool_auto_prefers_exa():
     }
 
     with (
-        patch("ankaloop.tools._call_exa_tool", return_value=exa_response),
-        patch("ankaloop.tools._call_firecrawl") as firecrawl_call,
+        patch("devharness.tools._call_exa_tool", return_value=exa_response),
+        patch("devharness.tools._call_firecrawl") as firecrawl_call,
     ):
         result = tool.execute(url="https://example.com", backend="auto")
 
@@ -350,7 +350,7 @@ class TestRunCoroutineInThread:
     """_run_coroutine_in_thread must never block the caller forever."""
 
     def test_returns_result(self):
-        from ankaloop.tools import _run_coroutine_in_thread
+        from devharness.tools import _run_coroutine_in_thread
 
         async def coro():
             return 42
@@ -358,7 +358,7 @@ class TestRunCoroutineInThread:
         assert _run_coroutine_in_thread(coro()) == 42
 
     def test_propagates_exception(self):
-        from ankaloop.tools import _run_coroutine_in_thread
+        from devharness.tools import _run_coroutine_in_thread
 
         async def coro():
             raise ValueError("boom")
@@ -367,7 +367,7 @@ class TestRunCoroutineInThread:
             _run_coroutine_in_thread(coro())
 
     def test_join_timeout_raises_and_unblocks(self):
-        from ankaloop.tools import ToolExecutionError, _run_coroutine_in_thread
+        from devharness.tools import ToolExecutionError, _run_coroutine_in_thread
 
         started = threading.Event()
 

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from ankaloop.skills import (
+from devharness.skills import (
     SkillManager,
     SkillMetadata,
     get_skill_manager,
@@ -299,20 +299,20 @@ Agent skill body""")
         assert skill.description == "Skill from agents dir"
 
     def test_skills_precedence(self, skill_manager: SkillManager, temp_skills_dir: Path, monkeypatch):
-        """Test precedence: .ankaloop > user"""
+        """Test precedence: .devharness > user"""
 
         # Setup user skills dir
         user_config_dir = temp_skills_dir / "user_config"
         user_skills_dir = user_config_dir / "skills"
-        monkeypatch.setattr("ankaloop.skills.CONFIG_DIR", user_config_dir)
+        monkeypatch.setattr("devharness.skills.CONFIG_DIR", user_config_dir)
 
         # Setup ~/.agents/skills dir
         home_dir = temp_skills_dir / "home"
         monkeypatch.setattr(Path, "home", lambda: home_dir)
         agents_skills_dir = home_dir / ".agents" / "skills"
 
-        # Setup .ankaloop/skills dir
-        project_skills_dir = temp_skills_dir / ".ankaloop" / "skills"
+        # Setup .devharness/skills dir
+        project_skills_dir = temp_skills_dir / ".devharness" / "skills"
 
         # Create directories
         for d in [user_skills_dir, agents_skills_dir, project_skills_dir]:

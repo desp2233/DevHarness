@@ -1,32 +1,32 @@
-import ankaloop.config as config_module
+import devharness.config as config_module
 
 
 def test_config_dir_default():
-    assert config_module.CONFIG_DIR.name == "ankaloop"
+    assert config_module.CONFIG_DIR.name == "devharness"
     assert "config" in str(config_module.CONFIG_DIR).lower()
 
 
 def test_config_dir_name_override(monkeypatch, tmp_path):
-    """Legacy deployments can keep the old config dir via ANKA_CONFIG_DIR_NAME."""
+    """Legacy deployments can keep the old config dir via DEVHARNESS_CONFIG_DIR_NAME."""
     import importlib
 
-    import ankaloop.config as cfg_mod
-    import ankaloop.constants as constants_mod
+    import devharness.config as cfg_mod
+    import devharness.constants as constants_mod
 
-    monkeypatch.setenv("ANKA_CONFIG_DIR_NAME", "amcp")
+    monkeypatch.setenv("DEVHARNESS_CONFIG_DIR_NAME", "amcp")
     importlib.reload(constants_mod)
     importlib.reload(cfg_mod)
     assert cfg_mod.CONFIG_DIR.name == "amcp"
 
-    monkeypatch.setenv("ANKA_CONFIG_DIR_NAME", "ankaloop")
+    monkeypatch.setenv("DEVHARNESS_CONFIG_DIR_NAME", "devharness")
     importlib.reload(constants_mod)
     importlib.reload(cfg_mod)
-    assert cfg_mod.CONFIG_DIR.name == "ankaloop"
+    assert cfg_mod.CONFIG_DIR.name == "devharness"
 
 
 def test_load_config():
     config = config_module.load_config()
-    assert isinstance(config, config_module.AnkaloopConfig)
+    assert isinstance(config, config_module.DevHarnessConfig)
     assert isinstance(config.servers, dict)
     assert config.context is None or isinstance(config.context, config_module.ContextConfig)
 
@@ -246,7 +246,7 @@ def test_decode_encode_server_config_roundtrip():
         },
         "session_timeout_minutes": 30,
         "max_sessions": 10,
-        "work_dir": "/tmp/ankaloop",
+        "work_dir": "/tmp/devharness",
         "default_agent": "coder",
     }
 

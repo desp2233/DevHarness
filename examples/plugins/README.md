@@ -1,10 +1,10 @@
-# AnkaLoop Plugins
+# DevHarness Plugins
 
-This directory contains official AnkaLoop plugins that extend functionality through custom commands, agents, skills, hooks, and workflows.
+This directory contains official DevHarness plugins that extend functionality through custom commands, agents, skills, hooks, and workflows.
 
-## What are AnkaLoop Plugins?
+## What are DevHarness Plugins?
 
-AnkaLoop plugins are extensions that enhance AnkaLoop with:
+DevHarness plugins are extensions that enhance DevHarness with:
 - **Custom slash commands** - Shortcuts for common tasks
 - **Specialized agents** - Pre-configured agents for specific domains
 - **Skills** - Knowledge and behavior patterns for agents
@@ -25,18 +25,18 @@ Plugins can be shared across projects and teams, providing consistent tooling an
 
 1. **Copy plugin to your project:**
    ```bash
-   cp -r examples/plugins/feature-dev .ankaloop/plugins/
+   cp -r examples/plugins/feature-dev .devharness/plugins/
    ```
 
 2. **Or copy to user-level config:**
    ```bash
-   cp -r examples/plugins/feature-dev ~/.config/ankaloop/plugins/
+   cp -r examples/plugins/feature-dev ~/.config/devharness/plugins/
    ```
 
 3. **Use the plugin commands:**
    ```bash
-   anka
-   AnkaLoop> /feature-dev Add user authentication
+   devharness
+   DevHarness> /feature-dev Add user authentication
    ```
 
 ## Plugin Structure
@@ -63,7 +63,7 @@ plugin-name/
 ### 1. Create plugin directory
 
 ```bash
-mkdir -p .ankaloop/plugins/my-plugin/{commands,agents,skills,hooks}
+mkdir -p .devharness/plugins/my-plugin/{commands,agents,skills,hooks}
 ```
 
 ### 2. Add plugin.json
@@ -72,7 +72,7 @@ mkdir -p .ankaloop/plugins/my-plugin/{commands,agents,skills,hooks}
 {
   "name": "my-plugin",
   "version": "1.0.0",
-  "description": "My custom AnkaLoop plugin",
+  "description": "My custom DevHarness plugin",
   "author": "Your Name",
   "components": {
     "commands": ["commands/*.md"],
@@ -90,12 +90,12 @@ Create commands, agents, skills, or hooks as needed.
 ### 4. Test your plugin
 
 ```bash
-anka --plugin .ankaloop/plugins/my-plugin
+devharness --plugin .devharness/plugins/my-plugin
 ```
 
 ## Plugin Configuration
 
-Plugins can be configured in your project's `.ankaloop/settings.json`:
+Plugins can be configured in your project's `.devharness/settings.json`:
 
 ```json
 {
@@ -103,8 +103,8 @@ Plugins can be configured in your project's `.ankaloop/settings.json`:
     "enabled": ["feature-dev", "code-review"],
     "disabled": ["security-guidance"],
     "paths": [
-      ".ankaloop/plugins",
-      "~/.config/ankaloop/plugins"
+      ".devharness/plugins",
+      "~/.config/devharness/plugins"
     ]
   }
 }
@@ -123,7 +123,7 @@ When creating plugins:
 
 ## Learn More
 
-- [AnkaLoop Documentation](../../README.md)
+- [DevHarness Documentation](../../README.md)
 - [Commands and Skills Guide](../../docs/skills-and-commands.md)
 - [Agent Capabilities](../../docs/phase2-agent-capabilities.md)
 - [Hooks Guide](../../docs/hooks.md)

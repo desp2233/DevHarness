@@ -171,17 +171,17 @@ Web Developer: Perfect! I've now integrated the security improvements and docume
 
 1. **Start the Web Developer agent:**
    ```bash
-   anka --agent examples/agents/web-developer.yaml
+   devharness --agent examples/agents/web-developer.yaml
    ```
 
 2. **Make sure other agents are available:**
    ```bash
-   cp examples/agents/security-auditor.yaml ~/.config/ankaloop/agents/
-   cp examples/agents/documentation-writer.yaml ~/.config/ankaloop/agents/
+   cp examples/agents/security-auditor.yaml ~/.config/devharness/agents/
+   cp examples/agents/documentation-writer.yaml ~/.config/devharness/agents/
    ```
 
 3. **Submit your request and let the agents collaborate!**
 
    Delegation happens through the built-in `task` tool when the active agent has `can_delegate: true`.
 
-This workflow demonstrates the power of AnkaLoop's multi-agent system for complex development tasks.
+This workflow demonstrates the power of DevHarness's multi-agent system for complex development tasks.

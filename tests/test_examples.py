@@ -8,13 +8,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from ankaloop.agent import Agent
-from ankaloop.agent_spec import load_agent_spec
-from ankaloop.commands import CommandManager
-from ankaloop.config import AnkaloopConfig, ChatConfig, ContextConfig, ServerConfig, _decode_server_config
-from ankaloop.hooks import HookOutput, HooksManager
-from ankaloop.llm import LLMResponse
-from ankaloop.tools import create_default_tool_registry
+from devharness.agent import Agent
+from devharness.agent_spec import load_agent_spec
+from devharness.commands import CommandManager
+from devharness.config import DevHarnessConfig, ChatConfig, ContextConfig, ServerConfig, _decode_server_config
+from devharness.hooks import HookOutput, HooksManager
+from devharness.llm import LLMResponse
+from devharness.tools import create_default_tool_registry
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
@@ -45,7 +45,7 @@ def test_example_hook_toml_configs_load(tmp_path: Path) -> None:
 
     for hook_file in hook_files:
         project = tmp_path / hook_file.stem
-        hooks_dir = project / ".ankaloop"
+        hooks_dir = project / ".devharness"
         hooks_dir.mkdir(parents=True)
         (hooks_dir / "hooks.toml").write_text(hook_file.read_text(), encoding="utf-8")
 
@@ -57,7 +57,7 @@ def test_example_hook_toml_configs_load(tmp_path: Path) -> None:
 
 def test_example_command_toml_configs_load(tmp_path: Path) -> None:
     """Every example TOML command should load through CommandManager."""
-    commands_dir = tmp_path / ".ankaloop" / "commands"
+    commands_dir = tmp_path / ".devharness" / "commands"
     commands_dir.mkdir(parents=True)
     for command_file in (EXAMPLES / "commands").rglob("*.toml"):
         destination = commands_dir / command_file.relative_to(EXAMPLES / "commands")
@@ -89,9 +89,9 @@ def test_readme_commands_smoke_parse() -> None:
     for path in expected_files:
         assert (ROOT / path).exists(), f"README references missing example path: {path}"
 
-    assert "anka init" in readme
-    assert "anka --agent web-developer" in readme
-    assert "anka --agent examples/agents/web-developer.yaml" in readme
+    assert "devharness init" in readme
+    assert "devharness --agent web-developer" in readme
+    assert "devharness --agent examples/agents/web-developer.yaml" in readme
     assert "/delegate" not in readme
 
 
@@ -177,7 +177,7 @@ async def test_web_development_workflow_task_tool_runs_with_mock_provider(tmp_pa
     assert task_spec is not None
 
     agent_spec = load_agent_spec(EXAMPLES / "agents" / "web-developer.yaml")
-    cfg = AnkaloopConfig(
+    cfg = DevHarnessConfig(
         servers={},
         chat=ChatConfig(model="mock-model", request_timeout_seconds=5, max_retries=0),
         context=ContextConfig(progressive_tools=False, progressive_skills=False),
@@ -185,13 +185,13 @@ async def test_web_development_workflow_task_tool_runs_with_mock_provider(tmp_pa
     )
 
     with (
-        patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-        patch("ankaloop.agent.load_config", return_value=cfg),
-        patch("ankaloop.agent.run_pre_tool_use_hooks", new=AsyncMock(return_value=HookOutput())),
-        patch("ankaloop.agent.run_post_tool_use_hooks", new=AsyncMock(return_value=HookOutput())),
-        patch("ankaloop.agent.Agent._maybe_run_periodic_memory_review", new=AsyncMock(return_value=None)),
-        patch("ankaloop.agent.Agent._run_memory_review", new=AsyncMock(return_value=False)),
-        patch("ankaloop.agent.Agent.run", new=fake_subagent_run),
+        patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+        patch("devharness.agent.load_config", return_value=cfg),
+        patch("devharness.agent.run_pre_tool_use_hooks", new=AsyncMock(return_value=HookOutput())),
+        patch("devharness.agent.run_post_tool_use_hooks", new=AsyncMock(return_value=HookOutput())),
+        patch("devharness.agent.Agent._maybe_run_periodic_memory_review", new=AsyncMock(return_value=None)),
+        patch("devharness.agent.Agent._run_memory_review", new=AsyncMock(return_value=False)),
+        patch("devharness.agent.Agent.run", new=fake_subagent_run),
     ):
         agent = Agent(agent_spec=agent_spec, session_id="example-session")
         result = await agent._enhanced_chat_with_tools(

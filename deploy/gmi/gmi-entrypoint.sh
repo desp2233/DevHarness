@@ -3,7 +3,7 @@ set -eu
 
 HOST="${HOST:-0.0.0.0}"
 PORT="${PORT:-8080}"
-WORK_DIR="${ANKA_WORK_DIR:-/workspace}"
+WORK_DIR="${DEVHARNESS_WORK_DIR:-/workspace}"
 GMI_BASE="${GMI_MAAS_BASE_URL:-https://api.gmi-serving.com}"
 
 case "$GMI_BASE" in
@@ -11,7 +11,7 @@ case "$GMI_BASE" in
     *) OPENAI_BASE="${GMI_BASE%/}/v1" ;;
 esac
 
-export ANKA_OPENAI_BASE="${ANKA_OPENAI_BASE:-$OPENAI_BASE}"
+export DEVHARNESS_OPENAI_BASE="${DEVHARNESS_OPENAI_BASE:-$OPENAI_BASE}"
 
 if [ -n "${GMI_MAAS_API_KEY:-}" ] && [ -z "${OPENAI_API_KEY:-}" ]; then
     export OPENAI_API_KEY="$GMI_MAAS_API_KEY"
@@ -22,23 +22,23 @@ if [ -z "${OPENAI_API_KEY:-}" ]; then
     exit 1
 fi
 
-RAW_MODEL="${ANKA_CHAT_MODEL:-${GMI_MODELS:-}}"
+RAW_MODEL="${DEVHARNESS_CHAT_MODEL:-${GMI_MODELS:-}}"
 if [ -z "$RAW_MODEL" ]; then
-    echo "GMI_MODELS or ANKA_CHAT_MODEL is required" >&2
+    echo "GMI_MODELS or DEVHARNESS_CHAT_MODEL is required" >&2
     exit 1
 fi
 case "$RAW_MODEL" in
     *,*) MODEL="${RAW_MODEL%%,*}" ;;
     *) MODEL="$RAW_MODEL" ;;
 esac
-export ANKA_CHAT_MODEL="$MODEL"
+export DEVHARNESS_CHAT_MODEL="$MODEL"
 
 CONFIG_ROOT="${XDG_CONFIG_HOME:-/root/.config}"
-CONFIG_DIR="$CONFIG_ROOT/ankaloop"
+CONFIG_DIR="$CONFIG_ROOT/devharness"
 CONFIG_FILE="$CONFIG_DIR/config.toml"
 mkdir -p "$CONFIG_DIR" "$WORK_DIR"
 
-if [ ! -f "$CONFIG_FILE" ] || [ "${ANKA_GMI_REWRITE_CONFIG:-1}" = "1" ]; then
+if [ ! -f "$CONFIG_FILE" ] || [ "${DEVHARNESS_GMI_REWRITE_CONFIG:-1}" = "1" ]; then
     cat > "$CONFIG_FILE" <<EOF
 [server]
 host = "$HOST"
@@ -60,7 +60,7 @@ allow_credentials = false
 
 [chat]
 api_type = "openai"
-base_url = "$ANKA_OPENAI_BASE"
+base_url = "$DEVHARNESS_OPENAI_BASE"
 model = "$MODEL"
 mcp_tools_enabled = true
 write_tool_enabled = true
@@ -77,14 +77,14 @@ fi
 
 set -- serve --host "$HOST" --port "$PORT" --work-dir "$WORK_DIR"
 
-if [ -n "${ANKA_TELEGRAM_BOT_TOKEN:-}" ]; then
-    if [ -z "${ANKA_TELEGRAM_ALLOWED_USERS:-}" ]; then
-        echo "ANKA_TELEGRAM_ALLOWED_USERS is required when Telegram is enabled" >&2
+if [ -n "${DEVHARNESS_TELEGRAM_BOT_TOKEN:-}" ]; then
+    if [ -z "${DEVHARNESS_TELEGRAM_ALLOWED_USERS:-}" ]; then
+        echo "DEVHARNESS_TELEGRAM_ALLOWED_USERS is required when Telegram is enabled" >&2
         exit 1
     fi
-    anka "$@" &
+    devharness "$@" &
     server_pid=$!
-    anka telegram start --work-dir "$WORK_DIR" &
+    devharness telegram start --work-dir "$WORK_DIR" &
     telegram_pid=$!
 
     stop_children() {
@@ -110,4 +110,4 @@ if [ -n "${ANKA_TELEGRAM_BOT_TOKEN:-}" ]; then
     exit "$status"
 fi
 
-exec anka "$@"
+exec devharness "$@"

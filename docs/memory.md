@@ -1,12 +1,12 @@
 # Long-term Memory
 
-AnkaLoop keeps persistent cross-session memory: curated long-term notes
+DevHarness keeps persistent cross-session memory: curated long-term notes
 (`MEMORY.md`), an append-only history log (`HISTORY.md`), durable facts, and a
 global persona (`SOUL.md` / `IDENTITY.md`).
 
 ## Backends
 
-The `[memory]` section of `~/.config/ankaloop/config.toml` selects where memory
+The `[memory]` section of `~/.config/devharness/config.toml` selects where memory
 lives:
 
 ```toml
@@ -14,16 +14,16 @@ lives:
 backend = "local"        # "local" (default) | "http"
 url = "https://memory.example.com"  # required when backend = "http"; service root —
                                     # the client appends the /v1/... paths itself
-token = "..."            # optional bearer token; ANKA_MEMORY_TOKEN env var also works
+token = "..."            # optional bearer token; DEVHARNESS_MEMORY_TOKEN env var also works
 timeout_seconds = 10.0   # optional per-request timeout
 ```
 
-- **`local`** (default): file/SQLite storage under `~/.config/ankaloop/memory/`
-  (user scope) and `.ankaloop/memory/` (project scope). Behavior is unchanged
+- **`local`** (default): file/SQLite storage under `~/.config/devharness/memory/`
+  (user scope) and `.devharness/memory/` (project scope). Behavior is unchanged
   from earlier versions.
 - **`http`**: every memory operation is mapped to one HTTP call against a remote
-  memory service (`HttpMemoryManager`). Use it when several AnkaLoop processes
-  (multiple `anka serve` instances, CLI plus server, ephemeral containers) must
+  memory service (`HttpMemoryManager`). Use it when several DevHarness processes
+  (multiple `devharness serve` instances, CLI plus server, ephemeral containers) must
   share one long-term memory with a single writer.
 
 `get_memory_manager()` is the single swap point: the agent's context injection,
@@ -39,7 +39,7 @@ expected to happen on the server side.
   to empty results when the remote is unreachable, so the current turn still
   completes.
 - **Writes** are staged in a local JSONL outbox
-  (`~/.config/ankaloop/memory-outbox.jsonl`, capped at 1000 entries) and
+  (`~/.config/devharness/memory-outbox.jsonl`, capped at 1000 entries) and
   replayed in order once the remote recovers; while any staged writes remain,
   new writes are appended to the outbox as well, so the remote always sees a
   strict FIFO order. A write that was staged instead of applied returns `False`
@@ -94,5 +94,5 @@ Notes for server implementers:
 ## Config directory location
 
 All user-level paths (config, memory, sessions, transcripts, caches, logs)
-honor `XDG_CONFIG_HOME`; the default is `~/.config/ankaloop/`. Set
-`ANKA_CONFIG_DIR_NAME=amcp` to keep the legacy directory name.
+honor `XDG_CONFIG_HOME`; the default is `~/.config/devharness/`. Set
+`DEVHARNESS_CONFIG_DIR_NAME=amcp` to keep the legacy directory name.

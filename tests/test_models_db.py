@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ankaloop.models_db import (
+from devharness.models_db import (
     BUILTIN_MODELS,
     DEFAULT_CONTEXT_WINDOW,
     DEFAULT_OUTPUT_LIMIT,
@@ -156,7 +156,7 @@ class TestBuiltinModels:
 
     def test_builtin_models_shares_the_compaction_table(self):
         """The offline table is the same object compaction thresholds use."""
-        from ankaloop.compaction import MODEL_CONTEXT_WINDOWS
+        from devharness.compaction import MODEL_CONTEXT_WINDOWS
 
         assert BUILTIN_MODELS is MODEL_CONTEXT_WINDOWS
 
@@ -172,7 +172,7 @@ class TestGetContextWindowFromDatabase:
 
     def test_returns_builtin_when_no_cache(self):
         """Test fallback to built-in values."""
-        with patch("ankaloop.models_db.load_models_cache", return_value=None):
+        with patch("devharness.models_db.load_models_cache", return_value=None):
             # Use a model from BUILTIN_MODELS
             first_model = next(iter(BUILTIN_MODELS.keys()))
             result = get_context_window_from_database(first_model)
@@ -180,7 +180,7 @@ class TestGetContextWindowFromDatabase:
 
     def test_returns_default_for_unknown(self):
         """Test default for unknown models."""
-        with patch("ankaloop.models_db.load_models_cache", return_value=None):
+        with patch("devharness.models_db.load_models_cache", return_value=None):
             result = get_context_window_from_database("unknown-model-xyz")
             assert result == DEFAULT_CONTEXT_WINDOW
 
@@ -190,7 +190,7 @@ class TestGetContextWindowFromDatabase:
         provider = ProviderInfo(id="custom", name="Custom", models={"custom-model": model})
         db = ModelsDatabase(providers={"custom": provider})
 
-        with patch("ankaloop.models_db.load_models_cache", return_value=db):
+        with patch("devharness.models_db.load_models_cache", return_value=db):
             result = get_context_window_from_database("custom-model")
             assert result == 999999
 
@@ -199,7 +199,7 @@ class TestLookupOutputLimitFromDatabase:
     """Tests for lookup_output_limit_from_database (no silent fallback)."""
 
     def test_returns_none_when_no_cache(self):
-        with patch("ankaloop.models_db.load_models_cache", return_value=None):
+        with patch("devharness.models_db.load_models_cache", return_value=None):
             assert lookup_output_limit_from_database("unknown-model-xyz") is None
 
     def test_returns_none_for_unknown_model(self):
@@ -207,7 +207,7 @@ class TestLookupOutputLimitFromDatabase:
         provider = ProviderInfo(id="custom", name="Custom", models={"custom-model": model})
         db = ModelsDatabase(providers={"custom": provider})
 
-        with patch("ankaloop.models_db.load_models_cache", return_value=db):
+        with patch("devharness.models_db.load_models_cache", return_value=db):
             assert lookup_output_limit_from_database("unknown-model-xyz") is None
 
     def test_returns_limit_by_name_and_provider(self):
@@ -215,21 +215,21 @@ class TestLookupOutputLimitFromDatabase:
         provider = ProviderInfo(id="custom", name="Custom", models={"custom-model": model})
         db = ModelsDatabase(providers={"custom": provider})
 
-        with patch("ankaloop.models_db.load_models_cache", return_value=db):
+        with patch("devharness.models_db.load_models_cache", return_value=db):
             assert lookup_output_limit_from_database("custom-model") == 4096
             assert lookup_output_limit_from_database("custom-model", provider_id="custom") == 4096
 
     def test_get_output_limit_falls_back_to_default(self):
-        with patch("ankaloop.models_db.load_models_cache", return_value=None):
+        with patch("devharness.models_db.load_models_cache", return_value=None):
             assert get_output_limit_from_database("unknown-model-xyz") == DEFAULT_OUTPUT_LIMIT
 
 
 class TestFetchModelsFromAPI:
     """Tests for fetch_models_from_api and the global UA."""
 
-    def test_fetch_sends_ankaloop_user_agent(self):
-        """The models.dev request must carry the AnkaLoop UA, not httpx's default."""
-        from ankaloop import models_db
+    def test_fetch_sends_devharness_user_agent(self):
+        """The models.dev request must carry the DevHarness UA, not httpx's default."""
+        from devharness import models_db
 
         captured = {}
 
@@ -254,21 +254,21 @@ class TestFetchModelsFromAPI:
 
         client_cls.assert_called_once()
         headers = client_cls.call_args.kwargs["headers"]
-        assert headers["User-Agent"].startswith("AnkaLoop/")
+        assert headers["User-Agent"].startswith("DevHarness/")
 
-    def test_ankaloop_user_agent_includes_version(self):
-        import ankaloop
-        from ankaloop.user_agent import ankaloop_user_agent
+    def test_devharness_user_agent_includes_version(self):
+        import devharness
+        from devharness.user_agent import devharness_user_agent
 
-        ua = ankaloop_user_agent()
-        assert ua.startswith("AnkaLoop/")
-        assert ankaloop.__version__ in ua
+        ua = devharness_user_agent()
+        assert ua.startswith("DevHarness/")
+        assert devharness.__version__ in ua
 
     def test_anka_extra_ua_appended(self, monkeypatch):
-        from ankaloop.user_agent import ankaloop_user_agent
+        from devharness.user_agent import devharness_user_agent
 
-        monkeypatch.setenv("ANKA_EXTRA_UA", "prod-east")
-        ua = ankaloop_user_agent()
+        monkeypatch.setenv("DEVHARNESS_EXTRA_UA", "prod-east")
+        ua = devharness_user_agent()
         assert ua.endswith(" prod-east")
 
 
@@ -285,8 +285,8 @@ class TestCacheFunctions:
             cache_file = Path(tmpdir) / "models.json"
 
             with (
-                patch("ankaloop.models_db.MODELS_CACHE_FILE", cache_file),
-                patch("ankaloop.models_db.CACHE_DIR", Path(tmpdir)),
+                patch("devharness.models_db.MODELS_CACHE_FILE", cache_file),
+                patch("devharness.models_db.CACHE_DIR", Path(tmpdir)),
             ):
                 # Save
                 save_models_cache(db)
@@ -305,6 +305,6 @@ class TestCacheFunctions:
         with tempfile.TemporaryDirectory() as tmpdir:
             cache_file = Path(tmpdir) / "nonexistent.json"
 
-            with patch("ankaloop.models_db.MODELS_CACHE_FILE", cache_file):
+            with patch("devharness.models_db.MODELS_CACHE_FILE", cache_file):
                 result = load_models_cache()
                 assert result is None

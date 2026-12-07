@@ -6,12 +6,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from ankaloop.agent import Agent
-from ankaloop.application_services import ApplicationServices
-from ankaloop.config import ChatConfig
-from ankaloop.multi_agent import AgentRegistry
-from ankaloop.tools import ToolRegistry
-from ankaloop.turn_service import TurnDeadlineExceededError, TurnService
+from devharness.agent import Agent
+from devharness.application_services import ApplicationServices
+from devharness.config import ChatConfig
+from devharness.multi_agent import AgentRegistry
+from devharness.tools import ToolRegistry
+from devharness.turn_service import TurnDeadlineExceededError, TurnService
 
 
 def _services() -> ApplicationServices:
@@ -26,7 +26,7 @@ def _services() -> ApplicationServices:
 
 def _agent(tmp_path, chat: ChatConfig | None = None) -> Agent:
     services = _services()
-    with patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"):
+    with patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"):
         agent = Agent(services=services)
     if chat is not None:
         cfg = MagicMock()
@@ -137,7 +137,7 @@ async def test_turn_deadline_defaults_when_config_missing(tmp_path):
 
 
 def test_chat_config_deadline_decode():
-    from ankaloop.config import _decode_chat, _encode_chat
+    from devharness.config import _decode_chat, _encode_chat
 
     chat = _decode_chat({"turn_deadline_seconds": 300.0})
     assert chat is not None

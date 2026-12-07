@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ankaloop.compaction import (
+from devharness.compaction import (
     COMPACT_PROMPT,
     DEFAULT_OUTPUT_LIMIT,
     CompactionConfig,
@@ -59,7 +59,7 @@ class TestGetModelContextWindow:
 
     def test_gateway_prefixed_model_name(self):
         """A group or provider prefix resolves to the same entry as the bare id."""
-        with patch("ankaloop.models_db.load_models_cache", return_value=None):
+        with patch("devharness.models_db.load_models_cache", return_value=None):
             assert get_model_context_window("openai/gpt-5.5") == 1_050_000
             assert get_model_context_window("group/deepseek-v4-flash") == 1_048_576
             assert get_model_context_window("my-group/gemini-3.8-flash") == 1_048_576
@@ -91,7 +91,7 @@ class TestGetModelContextWindow:
 
     def test_offline_table_matches_no_cache_lookup(self):
         """The built-in table and the offline DB lookup agree for known models."""
-        with patch("ankaloop.models_db.load_models_cache", return_value=None):
+        with patch("devharness.models_db.load_models_cache", return_value=None):
             assert get_model_context_window("gpt-5.5") == 1_050_000
             assert get_model_context_window("claude-opus-5-5") == 1_000_000
             assert get_model_context_window("gemini-3.8-flash") == 1_048_576
@@ -106,7 +106,7 @@ class TestGetModelContextWindow:
         ``claude-opus-5`` would otherwise answer ``claude-opus-4-5`` with a 1M
         window five times larger than the real one.
         """
-        with patch("ankaloop.models_db.load_models_cache", return_value=None):
+        with patch("devharness.models_db.load_models_cache", return_value=None):
             assert match_builtin_context_window("claude-opus-4-5") is None
             assert match_builtin_context_window("gemini-2.5-pro") is None
             assert match_builtin_context_window("gpt-5.4") is None
@@ -119,13 +119,13 @@ class TestGetModelContextWindow:
 
     def test_non_conversational_variants_are_not_sized_as_the_family(self):
         """TTS, image and embedding variants ship a far smaller window."""
-        with patch("ankaloop.models_db.load_models_cache", return_value=None):
+        with patch("devharness.models_db.load_models_cache", return_value=None):
             assert get_model_context_window("gemini-2.5-flash-preview-tts") == 8_192
             assert get_model_context_window("google/gemini-embedding-001") == 8_192
 
     def test_table_resolves_newer_releases_of_a_pinned_family(self):
         """Newer point releases of a pinned family inherit its window."""
-        with patch("ankaloop.models_db.load_models_cache", return_value=None):
+        with patch("devharness.models_db.load_models_cache", return_value=None):
             assert get_model_context_window("gpt-6.1-sol") == 1_050_000
             assert get_model_context_window("gpt-5.5-pro") == 1_050_000
             assert get_model_context_window("claude-fable-5-1") == 1_000_000
@@ -139,7 +139,7 @@ class TestGetModelContextWindow:
 
     def test_model_config_context_window_override(self):
         """Test that model_config.context_window takes highest priority."""
-        from ankaloop.config import ModelConfig
+        from devharness.config import ModelConfig
 
         mc = ModelConfig(context_window=1048576)
         result = get_model_context_window("some-unknown-model-xyz", model_config=mc)
@@ -147,7 +147,7 @@ class TestGetModelContextWindow:
 
     def test_model_config_provider_id_forwarded(self):
         """Test that model_config.provider_id is forwarded to DB lookup."""
-        from ankaloop.config import ModelConfig
+        from devharness.config import ModelConfig
 
         mc = ModelConfig(provider_id="test-provider")
         # Even with provider_id, unknown model should still return default
@@ -160,29 +160,29 @@ class TestResolveModelOutputLimit:
     """Tests for resolve_model_output_limit (distinguishes unknown models)."""
 
     def test_model_config_override_wins(self):
-        from ankaloop.config import ModelConfig
+        from devharness.config import ModelConfig
 
         mc = ModelConfig(output_limit=4096)
         assert resolve_model_output_limit("some-model", model_config=mc) == 4096
 
     def test_unknown_model_returns_none(self):
-        with patch("ankaloop.models_db.load_models_cache", return_value=None):
+        with patch("devharness.models_db.load_models_cache", return_value=None):
             assert resolve_model_output_limit("totally-unknown-model-xyz") is None
 
     def test_database_hit_returns_limit(self):
-        from ankaloop.models_db import ModelInfo, ModelsDatabase, ProviderInfo
+        from devharness.models_db import ModelInfo, ModelsDatabase, ProviderInfo
 
         model = ModelInfo(id="custom-model", name="Custom", provider_id="custom", output_limit=12345)
         provider = ProviderInfo(id="custom", name="Custom", models={"custom-model": model})
         db = ModelsDatabase(providers={"custom": provider})
 
-        with patch("ankaloop.models_db.load_models_cache", return_value=db):
+        with patch("devharness.models_db.load_models_cache", return_value=db):
             assert resolve_model_output_limit("custom-model") == 12345
             assert resolve_model_output_limit("custom-model", provider_id="custom") == 12345
 
     def test_get_model_output_limit_falls_back_for_unknown(self):
         """The legacy getter keeps the DEFAULT_OUTPUT_LIMIT fallback contract."""
-        with patch("ankaloop.models_db.load_models_cache", return_value=None):
+        with patch("devharness.models_db.load_models_cache", return_value=None):
             assert get_model_output_limit("totally-unknown-model-xyz") == DEFAULT_OUTPUT_LIMIT
 
 
@@ -302,7 +302,7 @@ class TestSmartCompactor:
 
     @pytest.fixture
     def mock_client(self):
-        """Create a mock AnkaLoop LLM client."""
+        """Create a mock DevHarness LLM client."""
         client = MagicMock()
         # Mock successful completion response
         mock_response = MagicMock()
@@ -510,7 +510,7 @@ class TestCreateCompactor:
 
     def test_create_with_defaults(self):
         """Test creating compactor with defaults."""
-        from ankaloop.compaction import create_compactor
+        from devharness.compaction import create_compactor
 
         client = MagicMock()
         compactor = create_compactor(client, "gpt-5.5")
@@ -520,7 +520,7 @@ class TestCreateCompactor:
 
     def test_create_with_custom_strategy(self):
         """Test creating compactor with custom strategy."""
-        from ankaloop.compaction import create_compactor
+        from devharness.compaction import create_compactor
 
         client = MagicMock()
         compactor = create_compactor(

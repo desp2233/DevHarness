@@ -1,4 +1,4 @@
-"""Tests for AnkaLoop Client SDK."""
+"""Tests for DevHarness Client SDK."""
 
 from __future__ import annotations
 
@@ -8,18 +8,18 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 import pytest
 
-from ankaloop.client import (
-    AnkaloopClient,
+from devharness.client import (
+    DevHarnessClient,
     BaseClient,
     ClientMode,
     ClientSession,
     HTTPClient,
     WebSocketClient,
 )
-from ankaloop.client.base import ResponseChunk
-from ankaloop.client.embedded import EmbeddedClient
-from ankaloop.client.exceptions import (
-    AnkaloopClientError,
+from devharness.client.base import ResponseChunk
+from devharness.client.embedded import EmbeddedClient
+from devharness.client.exceptions import (
+    DevHarnessClientError,
     ConnectionError,
     PromptError,
     SessionError,
@@ -27,7 +27,7 @@ from ankaloop.client.exceptions import (
     StreamTimeoutError,
     TimeoutError,
 )
-from ankaloop.telegram.client import TelegramClient
+from devharness.telegram.client import TelegramClient
 
 # ============================================================================
 # Test Exceptions
@@ -39,7 +39,7 @@ class TestExceptions:
 
     def test_amcp_client_error(self):
         """Test base exception."""
-        err = AnkaloopClientError("test error", code="TEST_CODE", details={"key": "value"})
+        err = DevHarnessClientError("test error", code="TEST_CODE", details={"key": "value"})
         assert str(err) == "test error"
         assert err.message == "test error"
         assert err.code == "TEST_CODE"
@@ -116,42 +116,42 @@ class TestResponseChunk:
 
 
 # ============================================================================
-# Test AnkaloopClient
+# Test DevHarnessClient
 # ============================================================================
 
 
-class TestAnkaloopClient:
-    """Test AnkaloopClient class."""
+class TestDevHarnessClient:
+    """Test DevHarnessClient class."""
 
     def test_remote_mode_creation(self):
         """Test creating client in remote mode."""
-        client = AnkaloopClient.remote("http://localhost:8080")
+        client = DevHarnessClient.remote("http://localhost:8080")
         assert client.mode == ClientMode.REMOTE
         assert client.url == "http://localhost:8080"
         assert client.is_connected is False
 
     def test_embedded_mode_creation(self):
         """Test creating client in embedded mode."""
-        client = AnkaloopClient.embedded()
+        client = DevHarnessClient.embedded()
         assert client.mode == ClientMode.EMBEDDED
         assert client.url is None
 
     def test_auto_mode_with_url(self):
         """Test auto mode with URL defaults to remote."""
-        client = AnkaloopClient.auto("http://localhost:8080")
+        client = DevHarnessClient.auto("http://localhost:8080")
         assert client.mode == ClientMode.REMOTE
 
     def test_auto_mode_without_url(self):
         """Test auto mode without URL defaults to embedded."""
-        client = AnkaloopClient.auto()
+        client = DevHarnessClient.auto()
         assert client.mode == ClientMode.EMBEDDED
 
     def test_url_based_mode_detection(self):
         """Test that URL presence determines mode."""
-        with_url = AnkaloopClient("http://localhost:8080")
+        with_url = DevHarnessClient("http://localhost:8080")
         assert with_url.mode == ClientMode.REMOTE
 
-        without_url = AnkaloopClient()
+        without_url = DevHarnessClient()
         assert without_url.mode == ClientMode.EMBEDDED
 
     def test_telegram_client_implements_base_client_contract(self):
@@ -458,7 +458,7 @@ class TestWebSocketClient:
             client._client = object()
 
         monkeypatch.setattr(HTTPClient, "connect", connect_without_network)
-        client = AnkaloopClient.remote(
+        client = DevHarnessClient.remote(
             "https://example.test",
             headers={"X-Custom": "value"},
             api_key="secret",
@@ -474,7 +474,7 @@ class TestWebSocketClient:
             client._client = object()
 
         monkeypatch.setattr(HTTPClient, "connect", connect_without_network)
-        client = AnkaloopClient.remote(
+        client = DevHarnessClient.remote(
             "https://example.test",
             stream_timeout=None,
             prompt_timeout=12.0,
@@ -538,7 +538,7 @@ class TestEmbeddedClient:
         """Test info endpoint."""
         async with EmbeddedClient() as client:
             info = await client.info()
-            assert info["name"] == "ankaloop-embedded"
+            assert info["name"] == "devharness-embedded"
             assert info["mode"] == "embedded"
             assert "capabilities" in info
 
@@ -705,7 +705,7 @@ class TestClientIntegration:
     @pytest.mark.asyncio
     async def test_full_workflow_embedded(self):
         """Test full workflow with embedded client."""
-        client = AnkaloopClient.embedded()
+        client = DevHarnessClient.embedded()
 
         async with client:
             # Check health

@@ -2,7 +2,7 @@ from io import StringIO
 
 from rich.console import Console
 
-from ankaloop.ui import ToolBlock
+from devharness.ui import ToolBlock
 
 
 def test_tool_block_renders_markup_like_dynamic_text_safely():

@@ -87,7 +87,7 @@ When `is_custom = true`, AMCP uses the specified `context_window` directly inste
 
 ## Context Window Resolution
 
-AnkaLoop resolves context window sizes in the following priority order:
+DevHarness resolves context window sizes in the following priority order:
 
 1. **User-specified override** in config (`context_window` in `[chat.model_config]`)
 2. **Models database cache** (from models.dev)

@@ -9,25 +9,25 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from ankaloop.agent import Agent, AgentExecutionError, BusyError, MaxStepsReached, _is_tool_call_pairing_error
-from ankaloop.agent_spec import ResolvedAgentSpec
-from ankaloop.compaction import estimate_tokens
-from ankaloop.config import AnkaloopConfig, ChatConfig, ContextConfig, ModelConfig
-from ankaloop.hooks import HookDecision, HookOutput
-from ankaloop.llm import ContextOverflowError, LLMResponse, ProviderError, ProviderErrorKind, TokenUsage
-from ankaloop.memory import MemoryManager, MemoryStore
-from ankaloop.multi_agent import AgentMode
-from ankaloop.progressive.context_budget import ContextBudget, estimate_text_tokens
-from ankaloop.runtime import RuntimeClosedError, TurnStatus
-from ankaloop.session_state import CompactionCheckpoint, SessionState
-from ankaloop.session_store import SessionConflictError, SessionLoadError, SessionSaveError
-from ankaloop.tool_execution import ToolCapability, ToolExecutionContext, ToolExecutor
-from ankaloop.tools import create_default_tool_registry
+from devharness.agent import Agent, AgentExecutionError, BusyError, MaxStepsReached, _is_tool_call_pairing_error
+from devharness.agent_spec import ResolvedAgentSpec
+from devharness.compaction import estimate_tokens
+from devharness.config import DevHarnessConfig, ChatConfig, ContextConfig, ModelConfig
+from devharness.hooks import HookDecision, HookOutput
+from devharness.llm import ContextOverflowError, LLMResponse, ProviderError, ProviderErrorKind, TokenUsage
+from devharness.memory import MemoryManager, MemoryStore
+from devharness.multi_agent import AgentMode
+from devharness.progressive.context_budget import ContextBudget, estimate_text_tokens
+from devharness.runtime import RuntimeClosedError, TurnStatus
+from devharness.session_state import CompactionCheckpoint, SessionState
+from devharness.session_store import SessionConflictError, SessionLoadError, SessionSaveError
+from devharness.tool_execution import ToolCapability, ToolExecutionContext, ToolExecutor
+from devharness.tools import create_default_tool_registry
 
 
 class TestAgentInit:
     def test_default_init(self):
-        with patch("ankaloop.agent.load_config") as mock_load:
+        with patch("devharness.agent.load_config") as mock_load:
             mock_load.return_value = MagicMock()
             agent = Agent()
             assert agent.name == "default"
@@ -35,13 +35,13 @@ class TestAgentInit:
             assert agent.conversation_history == []
 
     def test_custom_session_id(self):
-        with patch("ankaloop.agent.load_config") as mock_load:
+        with patch("devharness.agent.load_config") as mock_load:
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
             assert agent.session_id == "test-session"
 
     def test_custom_agent_spec(self):
-        with patch("ankaloop.agent.load_config") as mock_load:
+        with patch("devharness.agent.load_config") as mock_load:
             mock_load.return_value = MagicMock()
             spec = ResolvedAgentSpec(
                 name="custom",
@@ -59,17 +59,17 @@ class TestAgentInit:
             assert agent.max_steps == 10
 
     def test_turn_config_follows_provider_switch_unless_agent_is_pinned(self, tmp_path):
-        first = AnkaloopConfig(
+        first = DevHarnessConfig(
             servers={},
             chat=ChatConfig(model="model-a", base_url="https://a.example/v1"),
         )
-        second = AnkaloopConfig(
+        second = DevHarnessConfig(
             servers={},
             chat=ChatConfig(model="model-b", base_url="https://b.example/v1"),
         )
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config", side_effect=[first, second]),
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config", side_effect=[first, second]),
         ):
             agent = Agent(session_id="provider-switch")
             assert agent._resolve_turn_config().chat.base_url == "https://a.example/v1"
@@ -90,8 +90,8 @@ class TestAgentInit:
             base_url="https://pinned.example/v1",
         )
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config", return_value=second),
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config", return_value=second),
         ):
             pinned = Agent(pinned_spec, session_id="provider-pinned")._resolve_turn_config()
 
@@ -99,7 +99,7 @@ class TestAgentInit:
         assert pinned.chat.base_url == "https://pinned.example/v1"
 
     def test_loads_existing_history(self, tmp_path):
-        sessions_dir = tmp_path / ".config" / "ankaloop" / "sessions"
+        sessions_dir = tmp_path / ".config" / "devharness" / "sessions"
         sessions_dir.mkdir(parents=True, exist_ok=True)
         session_file = sessions_dir / "test-session.json"
         state = SessionState(session_id="test-session", agent_name="default")
@@ -115,8 +115,8 @@ class TestAgentInit:
         session_file.write_text(json.dumps(data))
 
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -124,13 +124,13 @@ class TestAgentInit:
             assert agent.total_llm_calls == 1
 
     def test_load_history_handles_corrupted_file(self, tmp_path):
-        session_file = tmp_path / ".config" / "ankaloop" / "sessions" / "test-session.json"
+        session_file = tmp_path / ".config" / "devharness" / "sessions" / "test-session.json"
         session_file.parent.mkdir(parents=True)
         session_file.write_text("not json")
 
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             with pytest.raises(SessionLoadError, match="Could not load session"):
@@ -146,9 +146,9 @@ class TestAgentToolLimits:
             return HookOutput(continue_execution=False, stop_reason="blocked")
 
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
-            patch("ankaloop.agent.run_user_prompt_hooks", side_effect=deny_prompt),
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
+            patch("devharness.agent.run_user_prompt_hooks", side_effect=deny_prompt),
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -162,8 +162,8 @@ class TestAgentToolLimits:
     def test_read_file_session_limit_still_applies(self, tmp_path):
         """Resetting per-request counts must not remove the session-level cap."""
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -176,8 +176,8 @@ class TestAgentToolLimits:
     def test_bash_per_request_limit_applies(self, tmp_path):
         """Bash calls are capped per request to avoid oversized tool context."""
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -189,10 +189,10 @@ class TestAgentToolLimits:
     def test_bash_per_request_limit_is_configurable(self, tmp_path):
         """Config can tune the bash cap for long-running Telegram agents."""
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
-            mock_load.return_value = AnkaloopConfig(servers={}, chat=ChatConfig(bash_tool_limit=20))
+            mock_load.return_value = DevHarnessConfig(servers={}, chat=ChatConfig(bash_tool_limit=20))
             agent = Agent(session_id="test-session")
 
             agent.current_conversation_tool_calls = [{"tool": "bash"} for _ in range(19)]
@@ -204,10 +204,10 @@ class TestAgentToolLimits:
     def test_bash_per_request_limit_can_be_disabled(self, tmp_path):
         """Non-positive bash_tool_limit disables only the bash-specific cap."""
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
-            mock_load.return_value = AnkaloopConfig(servers={}, chat=ChatConfig(bash_tool_limit=0))
+            mock_load.return_value = DevHarnessConfig(servers={}, chat=ChatConfig(bash_tool_limit=0))
             agent = Agent(session_id="test-session")
 
             agent.current_conversation_tool_calls = [{"tool": "bash"} for _ in range(500)]
@@ -217,8 +217,8 @@ class TestAgentToolLimits:
     def test_bash_limit_resets_for_new_request(self, tmp_path):
         """A new user request can use bash again after per-request reset."""
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -255,10 +255,10 @@ class TestAgentToolLimits:
                 return SimpleNamespace(content="done", tool_calls=None)
 
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
-            mock_load.return_value = AnkaloopConfig(servers={}, chat=None, context=ContextConfig())
+            mock_load.return_value = DevHarnessConfig(servers={}, chat=None, context=ContextConfig())
             agent = Agent(session_id="test-session")
 
         result = await agent._enhanced_chat_with_tools(
@@ -298,10 +298,10 @@ class TestAgentToolLimits:
                 return SimpleNamespace(content="recovered", tool_calls=None)
 
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
-            mock_load.return_value = AnkaloopConfig(servers={}, chat=None, context=ContextConfig())
+            mock_load.return_value = DevHarnessConfig(servers={}, chat=None, context=ContextConfig())
             agent = Agent(session_id="test-session")
 
         llm = FakeLLM()
@@ -351,7 +351,7 @@ class TestAgentToolLimits:
                     raise TransientError("upstream detail with secret")
                 return SimpleNamespace(content="recovered", tool_calls=None, usage=None)
 
-        with patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"):
+        with patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"):
             agent = Agent(session_id="provider-retry")
 
         llm = FakeLLM()
@@ -378,7 +378,7 @@ class TestAgentToolLimits:
                 stream_callback("partial")
                 raise TimeoutError("late timeout")
 
-        with patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"):
+        with patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"):
             agent = Agent(session_id="provider-stream")
 
         llm = FakeLLM()
@@ -407,7 +407,7 @@ class TestAgentToolLimits:
                 error.status_code = 400
                 raise error
 
-        with patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"):
+        with patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"):
             agent = Agent(session_id="pairing-stream")
 
         llm = FakeLLM()
@@ -420,7 +420,7 @@ class TestAgentToolLimits:
                 stream=True,
                 status=MagicMock(),
                 work_dir=tmp_path,
-                cfg=AnkaloopConfig(
+                cfg=DevHarnessConfig(
                     servers={},
                     chat=ChatConfig(max_retries=2, retry_base_delay_seconds=0),
                     context=ContextConfig(),
@@ -456,15 +456,15 @@ class TestAgentToolLimits:
                 return SimpleNamespace(content="done", tool_calls=None)
 
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
-            mock_load.return_value = AnkaloopConfig(servers={}, chat=None, context=ContextConfig())
+            mock_load.return_value = DevHarnessConfig(servers={}, chat=None, context=ContextConfig())
             agent = Agent(session_id="test-session")
 
         denied = HookOutput(decision=HookDecision.DENY, decision_reason="test")
         with patch(
-            "ankaloop.agent.run_pre_tool_use_hooks",
+            "devharness.agent.run_pre_tool_use_hooks",
             new_callable=AsyncMock,
             return_value=denied,
         ) as pre_hook:
@@ -489,8 +489,8 @@ class TestAgentHistoryManagement:
     @pytest.mark.asyncio
     async def test_clear_conversation_history(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -505,8 +505,8 @@ class TestAgentHistoryManagement:
     @pytest.mark.asyncio
     async def test_stale_owner_cannot_clear_newer_session(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config", return_value=MagicMock()),
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config", return_value=MagicMock()),
         ):
             first = Agent(session_id="shared-clear")
             stale = Agent(session_id="shared-clear")
@@ -537,8 +537,8 @@ class TestAgentHistoryManagement:
             return "late"
 
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -573,7 +573,7 @@ class TestAgentHistoryManagement:
             exposed_tools={"slow_write"},
             registry=registry,
             mcp_registry={},
-            config=AnkaloopConfig(servers={}, chat=None),
+            config=DevHarnessConfig(servers={}, chat=None),
         )
 
         async def process(*_args):
@@ -581,8 +581,8 @@ class TestAgentHistoryManagement:
             return "late"
 
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config", return_value=MagicMock()),
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config", return_value=MagicMock()),
         ):
             agent = Agent(session_id="run-cancel")
 
@@ -609,8 +609,8 @@ class TestAgentHistoryManagement:
             return "done"
 
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -628,8 +628,8 @@ class TestAgentHistoryManagement:
     @pytest.mark.asyncio
     async def test_reset_session_publishes_only_after_save(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -670,8 +670,8 @@ class TestAgentHistoryManagement:
             return "late"
 
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -697,8 +697,8 @@ class TestAgentHistoryManagement:
                 review_cancelled.set()
 
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -729,8 +729,8 @@ class TestAgentHistoryManagement:
                 review_cancelled.set()
 
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -747,8 +747,8 @@ class TestAgentHistoryManagement:
 
     def test_get_conversation_summary(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -763,8 +763,8 @@ class TestAgentHistoryManagement:
 
     def test_memory_prompt_context_is_frozen_per_root(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -773,7 +773,7 @@ class TestAgentHistoryManagement:
         manager.get_persona_context.return_value = "persona"
         manager.get_memory_context.return_value = "memory"
 
-        with patch("ankaloop.agent.get_memory_manager", return_value=manager) as get_manager:
+        with patch("devharness.agent.get_memory_manager", return_value=manager) as get_manager:
             assert agent._get_memory_prompt_context(tmp_path) == ("persona", "memory")
             manager.get_persona_context.return_value = "changed-persona"
             manager.get_memory_context.return_value = "changed-memory"
@@ -783,8 +783,8 @@ class TestAgentHistoryManagement:
 
     def test_reset_memory_context_snapshot_refreshes_memory(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -796,7 +796,7 @@ class TestAgentHistoryManagement:
         second.get_persona_context.return_value = "second-persona"
         second.get_memory_context.return_value = "second-memory"
 
-        with patch("ankaloop.agent.get_memory_manager", side_effect=[first, second]):
+        with patch("devharness.agent.get_memory_manager", side_effect=[first, second]):
             assert agent._get_memory_prompt_context(tmp_path) == ("first-persona", "first-memory")
             agent.reset_memory_context_snapshot()
             assert agent._get_memory_prompt_context(tmp_path) == ("second-persona", "second-memory")
@@ -804,8 +804,8 @@ class TestAgentHistoryManagement:
     @pytest.mark.asyncio
     async def test_periodic_memory_review_runs_every_ten_user_turns(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -836,8 +836,8 @@ class TestAgentHistoryManagement:
     @pytest.mark.asyncio
     async def test_flush_memory_marks_reviewed_turn_count(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -858,8 +858,8 @@ class TestAgentHistoryManagement:
 
     def test_save_conversation_history(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -883,7 +883,7 @@ class TestAgentHistoryManagement:
     @pytest.mark.asyncio
     async def test_ephemeral_agent_keeps_turn_in_memory_without_durable_projections(self, tmp_path):
         """Ephemeral turns run normally without session, timeline, history, or transcript writes."""
-        config = AnkaloopConfig(
+        config = DevHarnessConfig(
             servers={},
             chat=ChatConfig(model="test-model"),
             context=ContextConfig(),
@@ -891,15 +891,15 @@ class TestAgentHistoryManagement:
         memory_manager = MagicMock()
         transcript_store = MagicMock()
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config", return_value=config),
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config", return_value=config),
             patch(
-                "ankaloop.agent.run_user_prompt_hooks",
+                "devharness.agent.run_user_prompt_hooks",
                 new=AsyncMock(return_value=HookOutput()),
             ),
-            patch("ankaloop.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
-            patch("ankaloop.agent.get_memory_manager", return_value=memory_manager),
-            patch("ankaloop.agent.get_transcript_store", return_value=transcript_store) as transcript_getter,
+            patch("devharness.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
+            patch("devharness.agent.get_memory_manager", return_value=memory_manager),
+            patch("devharness.agent.get_transcript_store", return_value=transcript_store) as transcript_getter,
         ):
             agent = Agent(session_id="task-child", ephemeral=True)
             with (
@@ -1024,8 +1024,8 @@ class TestAgentContextFit:
     @pytest.mark.asyncio
     async def test_context_overflow_is_not_retried_and_records_timeline_event(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -1064,8 +1064,8 @@ class TestAgentContextFit:
         The bare ``raise`` guard must prevent this.
         """
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -1101,8 +1101,8 @@ class TestAgentContextFit:
         ``raise provider_error from exc`` must link the original exception as __cause__.
         """
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -1128,8 +1128,8 @@ class TestAgentContextFit:
 
     def test_context_overflow_observer_records_auxiliary_client_failures(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -1154,10 +1154,10 @@ class TestAgentContextFit:
 
     def test_agent_model_override_drops_mismatched_model_metadata(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
-            mock_load.return_value = AnkaloopConfig(
+            mock_load.return_value = DevHarnessConfig(
                 servers={},
                 chat=ChatConfig(
                     model="large-model",
@@ -1189,8 +1189,8 @@ class TestAgentContextFit:
 
     def test_records_provider_usage_for_status(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -1218,8 +1218,8 @@ class TestAgentContextFit:
 
     def test_estimates_input_when_provider_omits_usage(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent(session_id="test-session")
@@ -1242,8 +1242,8 @@ class TestAgentContextFit:
 class TestAgentEventCallbacks:
     def test_add_and_emit_event(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent()
@@ -1260,8 +1260,8 @@ class TestAgentEventCallbacks:
 
     def test_remove_event_callback(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent()
@@ -1277,8 +1277,8 @@ class TestAgentEventCallbacks:
 
     def test_emit_event_suppresses_callback_errors(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent()
@@ -1305,7 +1305,7 @@ class TestAgentReasoningChannel:
                     stream_callback("answer")
                 return SimpleNamespace(content="answer", tool_calls=None, thinking="trace", usage=None)
 
-        with patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"):
+        with patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"):
             agent = Agent(session_id="reasoning-stream")
         events = []
         agent.add_event_callback(lambda event_type, data: events.append(event_type))
@@ -1318,7 +1318,7 @@ class TestAgentReasoningChannel:
             stream=True,
             status=MagicMock(),
             work_dir=tmp_path,
-            cfg=AnkaloopConfig(servers={}, chat=ChatConfig(), context=ContextConfig()),
+            cfg=DevHarnessConfig(servers={}, chat=ChatConfig(), context=ContextConfig()),
         )
 
         assert result == "answer"
@@ -1332,7 +1332,7 @@ class TestAgentReasoningChannel:
             async def achat(self, **_kw):
                 return SimpleNamespace(content="trace", tool_calls=None, thinking=None, usage=None)
 
-        with patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"):
+        with patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"):
             agent = Agent(session_id="reasoning-legacy")
 
         result = await agent._enhanced_chat_with_tools(
@@ -1343,7 +1343,7 @@ class TestAgentReasoningChannel:
             stream=False,
             status=MagicMock(),
             work_dir=tmp_path,
-            cfg=AnkaloopConfig(
+            cfg=DevHarnessConfig(
                 servers={},
                 chat=ChatConfig(reasoning_as_content=True),
                 context=ContextConfig(),
@@ -1357,8 +1357,8 @@ class TestAgentReasoningChannel:
 class TestAgentContextBudget:
     def test_resolve_model_name_from_spec(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             spec = ResolvedAgentSpec(
@@ -1377,8 +1377,8 @@ class TestAgentContextBudget:
 
     def test_resolve_model_name_fallback(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_cfg = MagicMock()
             mock_cfg.chat = None
@@ -1388,8 +1388,8 @@ class TestAgentContextBudget:
 
     def test_trim_to_token_budget_empty(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent()
@@ -1397,8 +1397,8 @@ class TestAgentContextBudget:
 
     def test_trim_to_token_budget_within_budget(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent()
@@ -1407,8 +1407,8 @@ class TestAgentContextBudget:
 
     def test_trim_to_token_budget_honors_one_token_limit(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent()
@@ -1421,7 +1421,7 @@ class TestAgentContextBudget:
         """Regression: _is_tool_call_pairing_error must not infinite-loop when
         __cause__ points to the same object (self-reference from raise ... from exc).
         """
-        from ankaloop.llm import ContextOverflowError
+        from devharness.llm import ContextOverflowError
 
         error = ContextOverflowError(
             input_tokens=100,
@@ -1435,7 +1435,7 @@ class TestAgentContextBudget:
         assert _is_tool_call_pairing_error(error) is False
 
     def test_non_progressive_skills_share_one_budget(self, tmp_path):
-        cfg = AnkaloopConfig(
+        cfg = DevHarnessConfig(
             servers={},
             chat=ChatConfig(model="test-model"),
             context=ContextConfig(progressive_skills=False),
@@ -1455,9 +1455,9 @@ class TestAgentContextBudget:
             buffer=0,
         )
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config", return_value=cfg),
-            patch("ankaloop.agent.get_skill_manager", return_value=skill_manager),
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config", return_value=cfg),
+            patch("devharness.agent.get_skill_manager", return_value=skill_manager),
             patch.object(Agent, "_calculate_context_budget", return_value=budget),
             patch.object(Agent, "_load_project_rules", return_value=""),
             patch.object(Agent, "_get_memory_prompt_context", return_value=("", "")),
@@ -1468,7 +1468,7 @@ class TestAgentContextBudget:
         assert prompt.count("S") + prompt.count("C") <= budget.skills * 4 + 3
 
     def test_system_prompt_budget_uses_checkpoint_model_context(self, tmp_path):
-        cfg = AnkaloopConfig(
+        cfg = DevHarnessConfig(
             servers={},
             chat=ChatConfig(
                 model="small-test-model",
@@ -1486,9 +1486,9 @@ class TestAgentContextBudget:
         skill_manager.get_active_skills.return_value = []
 
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config", return_value=cfg),
-            patch("ankaloop.agent.get_skill_manager", return_value=skill_manager),
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config", return_value=cfg),
+            patch("devharness.agent.get_skill_manager", return_value=skill_manager),
             patch.object(Agent, "_load_project_rules", return_value="CHECKPOINT_RULE_MARKER"),
             patch.object(Agent, "_get_memory_prompt_context", return_value=("", "")),
         ):
@@ -1547,28 +1547,28 @@ class TestAgentContextBudget:
         manager = MemoryManager(project_root=tmp_path / "project")
         manager.user_store = MemoryStore(tmp_path / "user-memory")
         manager.write_soul("Soul marker: careful continuity", scope="user")
-        manager.write_identity("Identity marker: AnkaLoop Atlas", scope="user")
+        manager.write_identity("Identity marker: DevHarness Atlas", scope="user")
         manager.write_long_term("Memory marker: user prefers concise replies", scope="user")
 
-        cfg = AnkaloopConfig(servers={}, chat=None, context=ContextConfig())
+        cfg = DevHarnessConfig(servers={}, chat=None, context=ContextConfig())
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config", return_value=cfg),
-            patch("ankaloop.agent.get_memory_manager", return_value=manager),
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config", return_value=cfg),
+            patch("devharness.agent.get_memory_manager", return_value=manager),
         ):
             agent = Agent()
             prompt = agent._get_system_prompt(tmp_path / "project", conversation_tokens=0)
 
         assert "Soul marker: careful continuity" in prompt
-        assert "Identity marker: AnkaLoop Atlas" in prompt
+        assert "Identity marker: DevHarness Atlas" in prompt
         assert "Memory marker: user prefers concise replies" in prompt
 
 
 class TestAgentToolRegistry:
     def test_tool_registry_initialized(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent()
@@ -1578,8 +1578,8 @@ class TestAgentToolRegistry:
 class TestAgentStepTracking:
     def test_step_count_starts_at_zero(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent()
@@ -1587,8 +1587,8 @@ class TestAgentStepTracking:
 
     def test_request_counters_reset(self, tmp_path):
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent()
@@ -1608,8 +1608,8 @@ class TestAgentMemoryReview:
     def test_run_memory_review_exists(self, tmp_path):
         """Agent has _run_memory_review method."""
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock()
             agent = Agent()
@@ -1620,11 +1620,11 @@ class TestAgentMemoryReview:
         manager = MemoryManager(project_root=tmp_path / "project")
         manager.user_store = MemoryStore(tmp_path / "user-memory")
 
-        cfg = AnkaloopConfig(servers={}, chat=None, context=ContextConfig())
+        cfg = DevHarnessConfig(servers={}, chat=None, context=ContextConfig())
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config", return_value=cfg),
-            patch("ankaloop.agent.get_memory_manager", return_value=manager),
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config", return_value=cfg),
+            patch("devharness.agent.get_memory_manager", return_value=manager),
         ):
             agent = Agent()
             prompt = agent._get_system_prompt(tmp_path / "project", conversation_tokens=0)
@@ -1638,8 +1638,8 @@ class TestAgentMemoryReview:
 def test_process_message_wraps_markup_like_exceptions(tmp_path):
     async def _run():
         with (
-            patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-            patch("ankaloop.agent.load_config") as mock_load,
+            patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+            patch("devharness.agent.load_config") as mock_load,
         ):
             mock_load.return_value = MagicMock(chat=None)
             agent = Agent(session_id="test-session")
@@ -1653,7 +1653,7 @@ def test_process_message_wraps_markup_like_exceptions(tmp_path):
         markup_error = "closing tag '[/llms.txt]' at position 48 doesn't match any open tag"
 
         with (
-            patch("ankaloop.agent.run_user_prompt_hooks", return_value=prompt_hook_output),
+            patch("devharness.agent.run_user_prompt_hooks", return_value=prompt_hook_output),
             patch.object(agent, "_create_progress_context") as mock_progress,
             patch.object(agent, "_get_system_prompt", return_value="system"),
             patch.object(agent, "_build_tools_and_registry") as mock_build_tools,
@@ -1671,10 +1671,10 @@ def test_process_message_wraps_markup_like_exceptions(tmp_path):
 
 @pytest.mark.asyncio
 async def test_process_message_preserves_max_steps_exception(tmp_path):
-    cfg = AnkaloopConfig(servers={}, chat=None, context=ContextConfig())
+    cfg = DevHarnessConfig(servers={}, chat=None, context=ContextConfig())
     with (
-        patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-        patch("ankaloop.agent.load_config", return_value=cfg),
+        patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+        patch("devharness.agent.load_config", return_value=cfg),
     ):
         agent = Agent(session_id="max-steps")
     prompt_hook_output = SimpleNamespace(
@@ -1684,8 +1684,8 @@ async def test_process_message_preserves_max_steps_exception(tmp_path):
     )
     status = SimpleNamespace(update=lambda *args, **kwargs: None)
     with (
-        patch("ankaloop.agent.run_user_prompt_hooks", return_value=prompt_hook_output),
-        patch("ankaloop.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
+        patch("devharness.agent.run_user_prompt_hooks", return_value=prompt_hook_output),
+        patch("devharness.llm.create_llm_client", return_value=MagicMock(aclose=AsyncMock())),
         patch.object(agent, "_create_progress_context") as progress,
         patch.object(agent, "_get_system_prompt", return_value="system"),
         patch.object(agent, "_build_tools_and_registry", return_value=([], {})),

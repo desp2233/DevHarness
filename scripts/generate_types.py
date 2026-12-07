@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate TypeScript types from OpenAPI specification.
 
-This script fetches the OpenAPI spec from a running AnkaLoop server
+This script fetches the OpenAPI spec from a running DevHarness server
 and generates TypeScript type definitions using openapi-typescript.
 """
 
@@ -20,7 +20,7 @@ def fetch_openapi_spec(server_url: str) -> dict:
     """Fetch OpenAPI spec from server.
 
     Args:
-        server_url: The AnkaLoop server URL.
+        server_url: The DevHarness server URL.
 
     Returns:
         OpenAPI specification dictionary.
@@ -107,7 +107,7 @@ def generate_manual_types(spec: dict, output_path: Path) -> None:
 
     lines = [
         "/**",
-        " * AnkaLoop API Type Definitions",
+        " * DevHarness API Type Definitions",
         " * ",
         " * Auto-generated from OpenAPI specification.",
         f" * Generated: {spec.get('info', {}).get('version', 'unknown')}",
@@ -240,19 +240,19 @@ def _json_schema_to_ts(schema: dict) -> str:
 def main() -> int:
     """Main entry point."""
     parser = argparse.ArgumentParser(
-        description="Generate TypeScript types from AnkaLoop OpenAPI spec"
+        description="Generate TypeScript types from DevHarness OpenAPI spec"
     )
     parser.add_argument(
         "--server",
         "-s",
         default="http://localhost:8080",
-        help="AnkaLoop server URL (default: http://localhost:8080)",
+        help="DevHarness server URL (default: http://localhost:8080)",
     )
     parser.add_argument(
         "--output",
         "-o",
-        default="types/ankaloop-api.d.ts",
-        help="Output TypeScript file path (default: types/ankaloop-api.d.ts)",
+        default="types/devharness-api.d.ts",
+        help="Output TypeScript file path (default: types/devharness-api.d.ts)",
     )
     parser.add_argument(
         "--spec-output",
@@ -289,7 +289,7 @@ def main() -> int:
 
     except httpx.HTTPError as e:
         print(f"Error fetching OpenAPI spec: {e}")
-        print("Make sure the AnkaLoop server is running: anka serve")
+        print("Make sure the DevHarness server is running: devharness serve")
         return 1
     except Exception as e:
         print(f"Error: {e}")

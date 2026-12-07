@@ -3,7 +3,7 @@
 This workflow demonstrates how multiple agents can collaborate on a data science project, from data analysis to model deployment and documentation.
 
 > **Illustrative example:** All metrics, outputs, and readiness labels below are hypothetical
-> conversation content. They are not AnkaLoop benchmark results or production-readiness claims.
+> conversation content. They are not DevHarness benchmark results or production-readiness claims.
 
 ## Workflow Overview
 
@@ -276,16 +276,16 @@ Data Scientist: Perfect! Your customer churn prediction system is now complete w
 
 1. **Start the Data Scientist agent:**
    ```bash
-   anka --agent examples/agents/data-scientist.yaml
+   devharness --agent examples/agents/data-scientist.yaml
    ```
 
 2. **Ensure supporting agents are available:**
    ```bash
-   cp examples/agents/documentation-writer.yaml ~/.config/ankaloop/agents/
+   cp examples/agents/documentation-writer.yaml ~/.config/devharness/agents/
    ```
 
 3. **Provide your dataset and requirements**
 
    Delegation happens through the built-in `task` tool when the active agent has `can_delegate: true`.
 
-This workflow showcases how AnkaLoop can handle complex data science projects with specialized agent collaboration.
+This workflow showcases how DevHarness can handle complex data science projects with specialized agent collaboration.

@@ -1,6 +1,6 @@
-# AnkaLoop Protocol Compatibility Guide
+# DevHarness Protocol Compatibility Guide
 
-This document describes how AnkaLoop handles different protocols and ensures consistent behavior across:
+This document describes how DevHarness handles different protocols and ensures consistent behavior across:
 
 - **HTTP REST API** - Primary programmatic interface
 - **WebSocket** - Real-time streaming communication
@@ -10,7 +10,7 @@ This document describes how AnkaLoop handles different protocols and ensures con
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                        AnkaLoop Protocol Layer                           │
+│                        DevHarness Protocol Layer                           │
 ├─────────────────────────────────────────────────────────────────────────┤
 │                                                                          │
 │   ┌────────────────┐                                                    │
@@ -32,7 +32,7 @@ This document describes how AnkaLoop handles different protocols and ensures con
 
 ## Unified Event Model
 
-All protocols use a unified event model defined in `ankaloop.server.models.EventType`:
+All protocols use a unified event model defined in `devharness.server.models.EventType`:
 
 | Event Type | HTTP | WebSocket | SSE |
 |------------|------|-----------|-----|
@@ -49,7 +49,7 @@ All protocols use a unified event model defined in `ankaloop.server.models.Event
 The `ProtocolAdapter` class provides unified conversion between protocols:
 
 ```python
-from ankaloop.protocol import ProtocolAdapter, get_protocol_adapter
+from devharness.protocol import ProtocolAdapter, get_protocol_adapter
 
 adapter = get_protocol_adapter()
 
@@ -65,7 +65,7 @@ sse_data = adapter.to_sse_data(server_event)
 
 ## Error Code Mapping
 
-AnkaLoop uses a unified error code system that maps to appropriate responses in each protocol:
+DevHarness uses a unified error code system that maps to appropriate responses in each protocol:
 
 ### HTTP Status Mapping
 
@@ -84,7 +84,7 @@ AnkaLoop uses a unified error code system that maps to appropriate responses in 
 ### Usage
 
 ```python
-from ankaloop.protocol import ProtocolError, ErrorCode, SessionNotFoundError
+from devharness.protocol import ProtocolError, ErrorCode, SessionNotFoundError
 
 # Raise unified error
 raise SessionNotFoundError("session-123")
@@ -162,7 +162,7 @@ data: {"type":"tool.call_start","session_id":"abc","payload":{"tool_name":"read_
 Always use `ProtocolAdapter` instead of manual conversions to ensure consistency:
 
 ```python
-from ankaloop.protocol import get_protocol_adapter
+from devharness.protocol import get_protocol_adapter
 
 adapter = get_protocol_adapter()
 
@@ -178,7 +178,7 @@ ws_msg = {"type": "event", "payload": event.payload}  # May miss fields
 Unified error handling across protocols:
 
 ```python
-from ankaloop.protocol import ProtocolError, ErrorCode
+from devharness.protocol import ProtocolError, ErrorCode
 
 # Works correctly in HTTP, WebSocket, and SSE contexts
 raise ProtocolError(ErrorCode.SESSION_NOT_FOUND, "Session not found")
@@ -216,4 +216,4 @@ python scripts/generate_types.py --server http://localhost:8080
 python scripts/generate_types.py --manual
 ```
 
-This generates `types/ankaloop-api.d.ts` with all API types.
+This generates `types/devharness-api.d.ts` with all API types.

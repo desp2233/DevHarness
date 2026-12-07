@@ -9,17 +9,17 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from ankaloop.runtime import CancellationResult
-from ankaloop.telegram.auth import AuthMiddleware
-from ankaloop.telegram.config import (
+from devharness.runtime import CancellationResult
+from devharness.telegram.auth import AuthMiddleware
+from devharness.telegram.config import (
     TelegramConfig,
     TelegramGroupConfig,
     TelegramPairingConfig,
     TelegramStreamingConfig,
     TelegramTopicConfig,
 )
-from ankaloop.telegram.formatter import TelegramFormatter
-from ankaloop.telegram.handlers import (
+from devharness.telegram.formatter import TelegramFormatter
+from devharness.telegram.handlers import (
     RateLimiter,
     SessionManager,
     TelegramHandlers,
@@ -176,7 +176,7 @@ def test_formatter_uses_utf16_length_for_emoji():
 
 
 def test_split_plain_text_splits_on_utf16_limit():
-    from ankaloop.telegram.bot import _split_plain_text
+    from devharness.telegram.bot import _split_plain_text
 
     # Each emoji is 2 UTF-16 units; limit 6 units = 3 emoji per chunk.
     assert _split_plain_text("a" * 3, 10) == ["aaa"]
@@ -190,7 +190,7 @@ def test_split_plain_text_splits_on_utf16_limit():
 
 
 def test_send_text_chunks_oversized_command_output(capsys):
-    from ankaloop.telegram.bot import _split_plain_text, _utf16_len
+    from devharness.telegram.bot import _split_plain_text, _utf16_len
 
     assert _utf16_len("abc") == 3
     assert _utf16_len("😀") == 2
@@ -666,17 +666,17 @@ def _make_bot_for_typing(
     message_ids = iter(range(1, 1000))
     mock_app.bot.send_message = AsyncMock(side_effect=lambda **kwargs: SimpleNamespace(message_id=next(message_ids)))
     mock_app.bot.edit_message_text = AsyncMock()
-    importlib.import_module("ankaloop.telegram.bot")
+    importlib.import_module("devharness.telegram.bot")
 
     with (
-        patch("ankaloop.telegram.bot.ApplicationBuilder") as builder_cls,
-        patch("ankaloop.telegram.bot.CommandHandler", MagicMock()),
-        patch("ankaloop.telegram.bot.MessageHandler", MagicMock()),
-        patch("ankaloop.telegram.bot.filters", MagicMock()),
+        patch("devharness.telegram.bot.ApplicationBuilder") as builder_cls,
+        patch("devharness.telegram.bot.CommandHandler", MagicMock()),
+        patch("devharness.telegram.bot.MessageHandler", MagicMock()),
+        patch("devharness.telegram.bot.filters", MagicMock()),
     ):
         builder_cls.return_value.token.return_value.post_init.return_value.build.return_value = mock_app
 
-        from ankaloop.telegram.bot import TelegramBot
+        from devharness.telegram.bot import TelegramBot
 
         bot = TelegramBot(
             token="fake-token",
@@ -693,7 +693,7 @@ def test_post_init_registers_user_facing_bot_commands():
         bot = _make_bot_for_typing()
         bot._application.bot.set_my_commands = AsyncMock()
 
-        with patch("ankaloop.telegram.bot.BotCommand") as mock_bot_command:
+        with patch("devharness.telegram.bot.BotCommand") as mock_bot_command:
             mock_bot_command.side_effect = lambda cmd, desc: SimpleNamespace(command=cmd, description=desc)
             await bot._post_init(bot._application)
 
@@ -726,7 +726,7 @@ def test_post_init_registers_user_facing_bot_commands():
 def test_get_user_bot_commands_descriptions():
     bot = _make_bot_for_typing()
 
-    with patch("ankaloop.telegram.bot.BotCommand") as mock_bot_command:
+    with patch("devharness.telegram.bot.BotCommand") as mock_bot_command:
         mock_bot_command.side_effect = lambda cmd, desc: SimpleNamespace(command=cmd, description=desc)
         commands = bot._get_user_bot_commands()
 
@@ -749,10 +749,10 @@ def test_persist_config_does_not_write_environment_bot_token(monkeypatch, tmp_pa
         bot = _make_bot_for_typing()
         loaded_config = SimpleNamespace(telegram=None)
 
-        monkeypatch.setenv("ANKA_TELEGRAM_BOT_TOKEN", "runtime-secret")
+        monkeypatch.setenv("DEVHARNESS_TELEGRAM_BOT_TOKEN", "runtime-secret")
         with (
-            patch("ankaloop.telegram.bot.load_config", return_value=loaded_config),
-            patch("ankaloop.telegram.bot.save_config", return_value=tmp_path / "config.toml") as save_config,
+            patch("devharness.telegram.bot.load_config", return_value=loaded_config),
+            patch("devharness.telegram.bot.save_config", return_value=tmp_path / "config.toml") as save_config,
         ):
             await bot.persist_config()
 
@@ -912,7 +912,7 @@ def test_memory_dream_once_runs_for_active_chat():
         run_once = MagicMock(return_value=SimpleNamespace(ran=True, updated=False, reason="no_reply"))
         dreamer_cls = MagicMock(return_value=SimpleNamespace(run_once=run_once))
 
-        with patch("ankaloop.telegram.bot.MemoryDreamer", dreamer_cls):
+        with patch("devharness.telegram.bot.MemoryDreamer", dreamer_cls):
             await bot._run_memory_dream_once()
 
         dreamer_cls.assert_called_once_with(bot.memory_project_root(801))
@@ -1537,7 +1537,7 @@ def test_telegram_config_has_streaming_field():
 
 def test_streaming_delivery_manager_accumulates_chunks():
     """Test that _StreamingDeliveryManager accumulates chunks from the event callback."""
-    from ankaloop.telegram.bot import _StreamingDeliveryManager
+    from devharness.telegram.bot import _StreamingDeliveryManager
 
     formatter = TelegramFormatter(max_length=4096)
     cfg = TelegramStreamingConfig(streaming_min_chars=1, streaming_interval_seconds=0.0)
@@ -1576,7 +1576,7 @@ def test_streaming_delivery_manager_accumulates_chunks():
 
 def test_streaming_delivery_manager_ignores_non_chunk_events():
     """Test that _StreamingDeliveryManager ignores non-chunk events."""
-    from ankaloop.telegram.bot import _StreamingDeliveryManager
+    from devharness.telegram.bot import _StreamingDeliveryManager
 
     formatter = TelegramFormatter(max_length=4096)
     cfg = TelegramStreamingConfig()
@@ -1613,7 +1613,7 @@ def test_streaming_delivery_manager_ignores_non_chunk_events():
 
 def test_streaming_delivery_manager_accumulates_reasoning_separately():
     """Reasoning events accumulate into a transient buffer, never the answer buffer."""
-    from ankaloop.telegram.bot import _StreamingDeliveryManager
+    from devharness.telegram.bot import _StreamingDeliveryManager
 
     formatter = TelegramFormatter(max_length=4096)
     cfg = TelegramStreamingConfig(streaming_min_chars=2, streaming_interval_seconds=0.0)
@@ -1673,7 +1673,7 @@ def test_streaming_delivery_manager_accumulates_reasoning_separately():
 
 def test_streaming_delivery_manager_finalize_overrides_reasoning():
     """finalize() replaces the transient reasoning with the final response."""
-    from ankaloop.telegram.bot import _StreamingDeliveryManager
+    from devharness.telegram.bot import _StreamingDeliveryManager
 
     formatter = TelegramFormatter(max_length=4096)
     cfg = TelegramStreamingConfig(streaming_min_chars=1, streaming_interval_seconds=0.0)
@@ -1717,7 +1717,7 @@ def test_streaming_delivery_manager_finalize_overrides_reasoning():
 
 def test_streaming_delivery_manager_flush_edits_message():
     """Test that maybe_flush edits the status message with accumulated text."""
-    from ankaloop.telegram.bot import _StreamingDeliveryManager
+    from devharness.telegram.bot import _StreamingDeliveryManager
 
     formatter = TelegramFormatter(max_length=4096)
     cfg = TelegramStreamingConfig(streaming_min_chars=1, streaming_interval_seconds=0.0)
@@ -1755,7 +1755,7 @@ def test_streaming_delivery_manager_flush_edits_message():
 
 def test_streaming_delivery_manager_respects_is_current():
     """Test that _StreamingDeliveryManager stops delivering when session is no longer current."""
-    from ankaloop.telegram.bot import _StreamingDeliveryManager
+    from devharness.telegram.bot import _StreamingDeliveryManager
 
     formatter = TelegramFormatter(max_length=4096)
     cfg = TelegramStreamingConfig(streaming_min_chars=1, streaming_interval_seconds=0.0)
@@ -1798,7 +1798,7 @@ def test_streaming_delivery_manager_respects_is_current():
 
 
 def test_handle_recovery_reports_unsettled_operations():
-    from ankaloop.tool_journal import JournalRecovery, ToolOperationDecision
+    from devharness.tool_journal import JournalRecovery, ToolOperationDecision
 
     async def _run():
         handlers, fake_bot = _make_handlers(TelegramConfig(), allowed_users={42})
@@ -1836,7 +1836,7 @@ def test_handle_recovery_reports_unsettled_operations():
 
 
 def test_handle_recovery_ack_calls_agent_and_reports_counts():
-    from ankaloop.tool_journal import ToolJournal
+    from devharness.tool_journal import ToolJournal
 
     async def _run():
         handlers, fake_bot = _make_handlers(TelegramConfig(), allowed_users={42})
@@ -1887,11 +1887,11 @@ def test_handle_recovery_ack_rejects_busy_session():
 
 
 def test_handle_recovery_all_lists_orphan_journals(tmp_path):
-    import ankaloop.telegram.handlers as ankaloop_handlers
-    from ankaloop.telegram.handlers import TelegramHandlers, _format_recovery_status
-    from ankaloop.tool_journal import ToolJournal
+    import devharness.telegram.handlers as devharness_handlers
+    from devharness.telegram.handlers import TelegramHandlers, _format_recovery_status
+    from devharness.tool_journal import ToolJournal
 
-    orphan_root = tmp_path / ".config" / "ankaloop" / "sessions"
+    orphan_root = tmp_path / ".config" / "devharness" / "sessions"
     orphan_id = "telegram-123-orphan01"
     journal = ToolJournal(orphan_root, orphan_id)
     journal.turn_started("t9")
@@ -1901,19 +1901,19 @@ def test_handle_recovery_all_lists_orphan_journals(tmp_path):
     async def _run():
         handlers, fake_bot = _make_handlers(TelegramConfig(), allowed_users={42})
         session = handlers._session_manager.create_session(123)
-        from ankaloop.tool_journal import JournalRecovery
+        from devharness.tool_journal import JournalRecovery
 
         session.agent.get_recovery_status = lambda: JournalRecovery(
             decisions=(), interrupted_turns=(), has_corruption=False
         )
-        real_scan = ankaloop_handlers.scan_journal_files
+        real_scan = devharness_handlers.scan_journal_files
 
         def _scan(root, prefix=None):
             return real_scan(orphan_root, prefix=prefix)
 
         with (
-            patch("ankaloop.telegram.handlers.Path.home", return_value=tmp_path),
-            patch("ankaloop.telegram.handlers.scan_journal_files", _scan),
+            patch("devharness.telegram.handlers.Path.home", return_value=tmp_path),
+            patch("devharness.telegram.handlers.scan_journal_files", _scan),
         ):
             message = _make_message(text="/recovery all", user_id=42)
             update = SimpleNamespace(
@@ -1934,8 +1934,8 @@ def test_handle_recovery_all_lists_orphan_journals(tmp_path):
 
 
 def test_handle_recovery_all_continues_after_malformed_journal(tmp_path):
-    import ankaloop.telegram.handlers as ankaloop_handlers
-    from ankaloop.tool_journal import JournalRecovery, ToolJournal
+    import devharness.telegram.handlers as devharness_handlers
+    from devharness.tool_journal import JournalRecovery, ToolJournal
 
     orphan_root = tmp_path / "sessions"
     malformed_id = "telegram-123-malformed"
@@ -1953,10 +1953,10 @@ def test_handle_recovery_all_continues_after_malformed_journal(tmp_path):
         session.agent.get_recovery_status = lambda: JournalRecovery(
             decisions=(), interrupted_turns=(), has_corruption=False
         )
-        real_scan = ankaloop_handlers.scan_journal_files
+        real_scan = devharness_handlers.scan_journal_files
 
         with patch(
-            "ankaloop.telegram.handlers.scan_journal_files",
+            "devharness.telegram.handlers.scan_journal_files",
             side_effect=lambda root, prefix=None: real_scan(orphan_root, prefix=prefix),
         ):
             message = _make_message(text="/recovery all", user_id=42)

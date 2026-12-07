@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to AnkaLoop are documented in this file.
+All notable changes to DevHarness are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -12,13 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Interactive CLI reports its state to Herdr and other OSC 7501 terminals**
-  ([#106](https://github.com/tao12345666333/ankaloop/pull/106)): `anka` now
+  ([#106](https://github.com/desp2233/DevHarness/pull/106)): `devharness` now
   emits the terminal *Program Status Protocol* sequence (OSC 7501) as a turn starts
   (`working`), before every prompt (`idle`), on a failed turn (`error`), and on exit
   (`done` then `clear`), so the session shows up in Herdr's Agents panel with the correct
   state instead of looking like a plain shell. Reports go straight to `/dev/tty` and are a
   silent no-op where there is no terminal, so piped and captured output are unchanged. Set
-  `ANKALOOP_PROGRAM_STATUS=0` (also `false`/`off`/`no`/`disabled`) to opt out.
+  `DEVHARNESS_PROGRAM_STATUS=0` (also `false`/`off`/`no`/`disabled`) to opt out.
 
   Reports follow revision 0.4 of the *Program Status Protocol*
   ([spec](https://control-codes.page/proposals/osc-7501/)), so any terminal that reads OSC 7501
@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **A slow consumer no longer loses a turn's event stream**
-  ([#110](https://github.com/tao12345666333/ankaloop/pull/110)): each subscriber had a 256-frame
+  ([#110](https://github.com/desp2233/DevHarness/pull/110)): each subscriber had a 256-frame
   queue fed without backpressure, and when it filled the relay dropped the subscriber and emitted
   an `error` frame with code `SLOW_CONSUMER`, so a consumer could not tell a dropped stream from
   a failed turn. Delta frames (`chunk`, `reasoning`) are now coalesced per turn and written at
@@ -53,7 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Offline context-window table refreshed and de-duplicated**
-  ([#103](https://github.com/tao12345666333/ankaloop/pull/103)): the built-in fallback list was
+  ([#103](https://github.com/desp2233/DevHarness/pull/103)): the built-in fallback list was
   a snapshot of the 2025 model lineup (GPT-5.1/5.2 at 400K, Claude 4.5 at 200K, DeepSeek at
   64K, Qwen/GLM at 128K), so an offline run — or any model the models.dev cache did not know —
   sized compaction against windows that were several generations stale, and models were capped
@@ -66,34 +66,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answers a model with the same version segment, so a current-generation entry is never borrowed
   by an older release (`claude-opus-5` does not answer `claude-opus-4-5`).
 - **Family heuristics raised to each family's median window on models.dev**
-  ([#103](https://github.com/tao12345666333/ankaloop/pull/103)): Qwen and Mistral 128K → 262K,
+  ([#103](https://github.com/desp2233/DevHarness/pull/103)): Qwen and Mistral 128K → 262K,
   Grok 256K → 500K, GPT-6 added at 1.05M, so an unpinned model is no longer under-sized
   relative to what most of its family actually ships. Non-conversational variants (embeddings,
   TTS, image generation) now resolve to 8,192 instead of inheriting a 1M family window that the
   request-size preflight would then reject every request against.
 - **`models_db.BUILTIN_MODELS` is now the same table as `compaction.MODEL_CONTEXT_WINDOWS`**
-  ([#103](https://github.com/tao12345666333/ankaloop/pull/103)) instead of a hand-copied
+  ([#103](https://github.com/desp2233/DevHarness/pull/103)) instead of a hand-copied
   duplicate. The two had already drifted apart, so an offline lookup and the compaction
   threshold could disagree about the same model. `DEFAULT_CONTEXT_WINDOW` is likewise
   re-exported from its single definition.
 
 ### Fixed
 
-- **LLM provider and models.dev requests identify as AnkaLoop**
-  ([#104](https://github.com/tao12345666333/ankaloop/pull/104)): the provider SDK clients
+- **LLM provider and models.dev requests identify as DevHarness**
+  ([#104](https://github.com/desp2233/DevHarness/pull/104)): the provider SDK clients
   (any-llm → OpenAI/Anthropic SDKs) and the models.dev database fetch now send
-  `AnkaLoop/<version>` instead of the libraries' defaults (`OpenAI/Python ...`,
-  `anthropic-sdk-python/...`, `python-httpx/...`), so a deployment shows up as AnkaLoop in the
+  `DevHarness/<version>` instead of the libraries' defaults (`OpenAI/Python ...`,
+  `anthropic-sdk-python/...`, `python-httpx/...`), so a deployment shows up as DevHarness in the
   provider's request logs instead of as an anonymous SDK. An explicit `extra_headers`
-  User-Agent still overrides the default, and `ANKA_EXTRA_UA` appends a deployment marker, e.g.
-  `AnkaLoop/0.18.7 prod-east`, for gateways that require per-deployment identification.
+  User-Agent still overrides the default, and `DEVHARNESS_EXTRA_UA` appends a deployment marker, e.g.
+  `DevHarness/0.18.7 prod-east`, for gateways that require per-deployment identification.
 
 ## [0.18.6] — 2026-10-30
 
 ### Fixed
 
 - **Telegram bot restarts itself after transient startup failures**
-  ([#100](https://github.com/tao12345666333/ankaloop/pull/100)): the background bot thread
+  ([#100](https://github.com/desp2233/DevHarness/pull/100)): the background bot thread
   previously exited permanently on any startup error (e.g. a Telegram timeout while the host
   sandbox network was still coming up), leaving the bot unresponsive for the rest of the server's
   lifetime while only a bare "Telegram bot failed to start" line was logged. The thread is now a
@@ -108,7 +108,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Heartbeat replies [SILENT] when there are no tasks**
-  ([#98](https://github.com/tao12345666333/ankaloop/pull/98)): the built-in `heartbeat` skill
+  ([#98](https://github.com/desp2233/DevHarness/pull/98)): the built-in `heartbeat` skill
   told the agent to answer `HEARTBEAT_OK` when `HEARTBEAT.md` was empty or had nothing
   actionable, but scheduled runs only suppress a notification for the `[SILENT]` marker, so
   every quiet 30-minute check was delivered to the user as noise. The skill now replies
@@ -121,14 +121,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **User-level hooks resolve through the shared config directory**
-  ([#97](https://github.com/tao12345666333/ankaloop/pull/97)): `HooksManager` reassembled the
+  ([#97](https://github.com/desp2233/DevHarness/pull/97)): `HooksManager` reassembled the
   user config dir from `XDG_CONFIG_HOME` at load time instead of importing
   `constants.CONFIG_DIR` like memory, sessions, the event bus, skills, and the CLI. A process
   that rebinds the config dir the established way therefore kept loading `hooks.toml`,
   `hooks/*.md`, and `plugins/` from the default location, so its hooks appeared not to exist.
   Hooks and plugin hooks now follow the same binding as the rest of the runtime.
 - **Memory dream no longer silently skips events**
-  ([#94](https://github.com/tao12345666333/ankaloop/pull/94)):
+  ([#94](https://github.com/desp2233/DevHarness/pull/94)):
   a consolidation pass fetched only the newest `DREAM_MAX_EVENTS` (80) events and persisted the
   window maximum as the `last_event_id` cursor, so any backlog that grew past one window between
   passes (long dream intervals, many concurrent sessions) was skipped forever. The dreamer now
@@ -137,7 +137,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   LLM call, advancing the cursor only over consolidated batches — no event is dropped while each
   prompt stays bounded.
 - **Memory dream stale-lock takeover no longer races**
-  ([#94](https://github.com/tao12345666333/ankaloop/pull/94)):
+  ([#94](https://github.com/desp2233/DevHarness/pull/94)):
   two dreamers could both conclude the same stale lock was theirs to take over (each read the
   stale timestamp, then unlinked the file, so the second unlink could delete the winner's freshly
   created lock) and run consolidation concurrently. Takeover is now atomic: the lock file is moved
@@ -161,7 +161,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Truncated LLM responses no longer reported as clean success** ([#90](https://github.com/tao12345666333/ankaloop/issues/90)):
+- **Truncated LLM responses no longer reported as clean success** ([#90](https://github.com/desp2233/DevHarness/issues/90)):
   the tool loop now inspects the response `stop_reason` before accepting a final answer.
   When the provider cuts the answer off (`finish_reason="length"` and equivalents), the loop
   asks the model to continue (up to 3 continuations) and commits the concatenated text; if the
@@ -171,7 +171,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `IncompleteStreamError` — retried automatically when nothing was emitted yet, and surfaced as
   a structured provider failure (`PROVIDER_INCOMPLETE_STREAM`) once partial output reached the
   user — instead of silently committing partial text as the final message.
-- **Unknown models no longer capped at 8192 output tokens** ([#91](https://github.com/tao12345666333/ankaloop/issues/91)):
+- **Unknown models no longer capped at 8192 output tokens** ([#91](https://github.com/desp2233/DevHarness/issues/91)):
   models missing from the model database (custom gateways, aliases, brand-new releases) now
   send no `max_tokens` at all instead of the silent `DEFAULT_OUTPUT_LIMIT` fallback, so the
   provider's own default applies. The Anthropic API requires `max_tokens`, so unknown models
@@ -181,7 +181,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   model points operators at the `[chat.model_config] output_limit` override, which continues
   to take precedence everywhere `max_tokens` is computed.
 - **Telegram streaming shows a transient "thinking" indicator while the model reasons**
-  ([#89](https://github.com/tao12345666333/ankaloop/pull/89)): the Telegram streaming delivery
+  ([#89](https://github.com/desp2233/DevHarness/pull/89)): the Telegram streaming delivery
   manager now consumes the `message.reasoning` channel added in 0.18.0. Reasoning text is shown
   as a transient status indicator while the turn runs and is replaced by the final response, so
   Telegram users see that the agent is working during long reasoning phases (e.g.
@@ -194,7 +194,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Session conflict poisoning after process recreation** ([#86](https://github.com/tao12345666333/ankaloop/issues/86)):
+- **Session conflict poisoning after process recreation** ([#86](https://github.com/desp2233/DevHarness/issues/86)):
   a serving process recreated underneath a long-lived session (supervisor restart, sandbox
   pause/resume, snapshot restore) no longer fails every later turn with `SessionConflictError`.
   Each turn now adopts the persisted state up front when the store revision differs from the
@@ -210,7 +210,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Model reasoning exposed as a separate channel** ([#82](https://github.com/tao12345666333/ankaloop/issues/82)):
+- **Model reasoning exposed as a separate channel** ([#82](https://github.com/desp2233/DevHarness/issues/82)):
   reasoning-capable models (e.g. DeepSeek reasoning, GPT-5, models emitting `<think>` tags) no
   longer have their reasoning folded into the answer stream by default. Streaming APIs emit
   dedicated `reasoning` frames (`message.reasoning` agent events, `ResponseChunk` with
@@ -220,11 +220,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now contain answer content only, including for models that wrap reasoning in `<think>` tags,
   which are split out incrementally during streaming.
 - **`[chat] reasoning_as_content` config knob**
-  ([#82](https://github.com/tao12345666333/ankaloop/issues/82), default `false`): set to `true`
+  ([#82](https://github.com/desp2233/DevHarness/issues/82), default `false`): set to `true`
   to restore the legacy behavior of folding reasoning into message content with no separate
   reasoning channel.
 - **`requires_reasoning_echo` config knob**
-  ([#82](https://github.com/tao12345666333/ankaloop/issues/82), default `false`, settable
+  ([#82](https://github.com/desp2233/DevHarness/issues/82), default `false`, settable
   top-level or per `[chat.providers.<name>]` profile): when enabled, every assistant message
   committed to the conversation history carries the `reasoning_content` it was returned with, so
   it is replayed to the provider on later turns. Providers that mandate the echo (rejecting
@@ -240,8 +240,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Configurable prompt timeouts (`stream_timeout` / `prompt_timeout`)**
-  ([#79](https://github.com/tao12345666333/ankaloop/issues/79)): `HTTPClient`,
-  `WebSocketClient`, and the `AnkaloopClient` facade now accept a `stream_timeout` for streaming
+  ([#79](https://github.com/desp2233/DevHarness/issues/79)): `HTTPClient`,
+  `WebSocketClient`, and the `DevHarnessClient` facade now accept a `stream_timeout` for streaming
   prompt requests, and `HTTPClient` and the facade also accept a `prompt_timeout` for
   non-streaming ones — each is seconds, an `httpx.Timeout` for fine-grained control (e.g. an
   unbounded `read` timeout with bounded `connect`/`write`), or `None` to wait indefinitely,
@@ -249,7 +249,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   clients consuming turns with long-running tool calls can disable it without losing bounded
   connect/write timeouts; `prompt_timeout` bounds the entire wait until the turn completes.
 - **Server keepalive frames on prompt streams**
-  ([#79](https://github.com/tao12345666333/ankaloop/issues/79)): when a turn produces no events
+  ([#79](https://github.com/desp2233/DevHarness/issues/79)): when a turn produces no events
   for `stream_keepalive_seconds` (new `ServerConfig` field, default 15s, `None` disables), the
   NDJSON and WebSocket prompt streams emit a `{"type": "ping"}` frame. Proxies and clients with
   read timeouts therefore no longer drop healthy streams while a long tool execution produces no
@@ -258,7 +258,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Prompt timeout error fidelity** ([#79](https://github.com/tao12345666333/ankaloop/issues/79)):
+- **Prompt timeout error fidelity** ([#79](https://github.com/desp2233/DevHarness/issues/79)):
   prompt timeouts now raise `StreamTimeoutError` (a
   `PromptError` subclass with code `STREAM_TIMEOUT`) whose message names the underlying exception
   type, and generic prompt failures fall back to the exception class name when `str()` is empty —
@@ -272,23 +272,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Remote memory backend (`[memory] backend = "http"`)**
-  ([#75](https://github.com/tao12345666333/ankaloop/pull/75)): a new `[memory]` config
-  section lets multiple AnkaLoop processes and environments share one long-term
+  ([#75](https://github.com/desp2233/DevHarness/pull/75)): a new `[memory]` config
+  section lets multiple DevHarness processes and environments share one long-term
   memory through a remote HTTP service instead of local files. When enabled,
   `get_memory_manager()` returns an `HttpMemoryManager` that maps every memory
   operation (context injection, long-term memory, history, facts, persona, stats)
   to one HTTP call, so the agent, the `memory` tool, sub-agents, and Telegram all
   use the remote transparently. Reads degrade to empty context when the remote is
   unreachable; failed writes are staged in a local outbox
-  (`~/.config/ankaloop/memory-outbox.jsonl`) and replayed in order once it
-  recovers. `token` (or the `ANKA_MEMORY_TOKEN` env var) configures a bearer
+  (`~/.config/devharness/memory-outbox.jsonl`) and replayed in order once it
+  recovers. `token` (or the `DEVHARNESS_MEMORY_TOKEN` env var) configures a bearer
   token; `scope` semantics pass through unchanged. The API contract is documented
   in `docs/memory.md`.
 
 ### Fixed
 
 - **Interactive CLI no longer reports "Event loop is closed" after a turn**
-  ([#76](https://github.com/tao12345666333/ankaloop/pull/76)): the
+  ([#76](https://github.com/desp2233/DevHarness/pull/76)): the
   CLI runs each prompt in its own `asyncio.run` loop, and the per-turn LLM
   client was left for garbage collection without being closed. The provider
   SDK's HTTP client finalizer then scheduled transport cleanup on whatever loop
@@ -299,10 +299,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the pre-compaction memory flush.
 
 - **XDG_CONFIG_HOME honored consistently**
-  ([#76](https://github.com/tao12345666333/ankaloop/pull/76)): session stores, transcripts, model
+  ([#76](https://github.com/desp2233/DevHarness/pull/76)): session stores, transcripts, model
   cache, prompt history, and log paths now honor `XDG_CONFIG_HOME` instead of
   hardcoding `~/.config`, matching the config directory resolution. The shared
-  constant lives in `ankaloop.constants.CONFIG_DIR`.
+  constant lives in `devharness.constants.CONFIG_DIR`.
 
 ---
 
@@ -312,7 +312,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Dynamic provider credentials (`api_key_command` / `auth_header`)**: a provider
   profile (or top-level `[chat]`) can now declare `api_key_command` — a shell command
-  such as `agent-auth-cli token --name kong` — that AnkaLoop executes lazily when the
+  such as `agent-auth-cli token --name kong` — that DevHarness executes lazily when the
   LLM client is created, caching the result and refreshing it before expiry (JWTs are
   cached until their `exp` claim minus a 60s margin, or `api_key_command_ttl_seconds`
   if set, whichever comes first; other tokens default to a 300s TTL). The command takes
@@ -323,7 +323,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   header for gateways that reject the provider SDK's default credential header.
 
 - **Reasoning effort configuration**: a new `reasoning_effort` setting (in `[chat]`,
-  per `[chat.providers.<name>]` profile, or via `ANKA_REASONING_EFFORT`) controls the
+  per `[chat.providers.<name>]` profile, or via `DEVHARNESS_REASONING_EFFORT`) controls the
   reasoning/thinking effort for models that support it. Accepted values are `none`,
   `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`; leaving it unset (or `auto`)
   keeps the provider default and sends nothing. The level is forwarded on every model
@@ -334,14 +334,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **OpenTelemetry tracing**: a new `[tracing]` config section (and standard `OTEL_*`
   environment variables) emits one trace per conversation turn following the GenAI
-  semantic conventions: `invoke_agent` → `chat` / `execute_tool` / `ankaloop.hook` /
-  `ankaloop.prepare_context` / `ankaloop.compact_context`, with subagent turns nested
+  semantic conventions: `invoke_agent` → `chat` / `execute_tool` / `devharness.hook` /
+  `devharness.prepare_context` / `devharness.compact_context`, with subagent turns nested
   under the delegating `execute_tool task` span. Spans carry token usage, context size,
   tool outcome, denial reason, and the existing runtime events; prompt/tool content is
   off by default and opt-in via `capture_content`. Inbound `traceparent` headers on the
   HTTP/WebSocket server are honoured, hook subprocesses receive `TRACEPARENT`, and
   `trace_id` is returned on the prompt response and every `turn.*` event. Only
-  `opentelemetry-api` is a core dependency; install `ankaloop[tracing]` for the SDK and
+  `opentelemetry-api` is a core dependency; install `devharness[tracing]` for the SDK and
   OTLP exporter. See `docs/tracing.md`.
 
 ### Changed
@@ -350,7 +350,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   time, which authlib 1.7+ deprecates in favor of `joserfc`, printing an
   `AuthlibDeprecationWarning` on every launch. fastmcp 3.4.0 migrated its auth stack
   to `joserfc` (PrefectHQ/fastmcp#4221), so the warning is gone and the dependency
-  tree is ready for authlib 2.0. AnkaLoop only uses fastmcp's client API (`Client`,
+  tree is ready for authlib 2.0. DevHarness only uses fastmcp's client API (`Client`,
   `StdioTransport`, `StreamableHttpTransport`), which is unchanged in 3.x; verified
   against live stdio and remote (Exa) MCP servers.
 
@@ -384,12 +384,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tools or skills via keywords, because MCP tool descriptions and skill metadata are
   typically English — closing that needs bilingual metadata or embedding-based
   matching.
-- **`ANKA_CHAT_MODEL` is honored again**: the VM and Docker deployment modes pass the
+- **`DEVHARNESS_CHAT_MODEL` is honored again**: the VM and Docker deployment modes pass the
   chat model through this variable (systemd `EnvironmentFile` / container env) and expect
-  AnkaLoop to read it, but the reader was removed together with the legacy REPL chat path,
+  DevHarness to read it, but the reader was removed together with the legacy REPL chat path,
   so both modes silently fell back to the default model. `create_llm_client` now resolves
   the model as config `chat.model` > env > default, matching the existing
-  `ANKA_OPENAI_BASE` / `OPENAI_API_KEY` fallbacks. (GMI AgentBox and Kubernetes
+  `DEVHARNESS_OPENAI_BASE` / `OPENAI_API_KEY` fallbacks. (GMI AgentBox and Kubernetes
   deployments were unaffected: `gmi-entrypoint.sh` writes the model into the generated
   `config.toml`.)
 
@@ -409,7 +409,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `deploy-vm/`, and `deploy-gmi/` directories now live at `deploy/k8s/`, `deploy/vm/`,
   and `deploy/gmi/`, and the root `Dockerfile` plus compose example moved to
   `deploy/docker/`. All deployment assets were renamed from the legacy `amcp` naming
-  to `ankaloop` (systemd unit, paths, namespaces, and deploy-time environment
+  to `devharness` (systemd unit, paths, namespaces, and deploy-time environment
   variables), and the `docker` mode gained the same in-place self-restart
   supervisor already used by the `vm` and `k8s` modes (`/docker:restart`).
   Deployment examples now contain placeholders only; real values stay in
@@ -418,14 +418,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Removed the stale "(Agent Model Context Protocol)" expansion from `examples/README.md`,
-  corrected the post-clone directory name (`cd ankaloop`) in `CONTRIBUTING.md`, and updated
-  the bug report template to ask for the AnkaLoop version instead of "AMCP Version".
+  corrected the post-clone directory name (`cd devharness`) in `CONTRIBUTING.md`, and updated
+  the bug report template to ask for the DevHarness version instead of "AMCP Version".
 
 ---
 
 ## [0.14.0] — 2026-08-29
 
-Stable release of the AnkaLoop rename line introduced in 0.14.0-rc.1.
+Stable release of the DevHarness rename line introduced in 0.14.0-rc.1.
 
 ### Added
 
@@ -438,7 +438,7 @@ Stable release of the AnkaLoop rename line introduced in 0.14.0-rc.1.
 - **Provider extra headers with OpenRouter attribution** (`#45`): chat provider profiles accept
   `extra_headers` forwarded as default headers, and OpenRouter endpoints get default
   `HTTP-Referer` / title / categories attribution (env-overridable, explicit config wins) so
-  AnkaLoop usage is attributed in OpenRouter rankings and analytics.
+  DevHarness usage is attributed in OpenRouter rankings and analytics.
 
 ### Changed
 
@@ -465,32 +465,32 @@ Stable release of the AnkaLoop rename line introduced in 0.14.0-rc.1.
   contract are now enforced.
 - **Skill directory paths in docs** (`#41`): stale pre-rename `.amcp` paths in the skill-creator
   and session-cleanup SKILL.md examples and a `SkillManager` docstring aligned with the current
-  `.ankaloop` layout.
+  `.devharness` layout.
 
 ---
 
 ## [0.14.0-rc.1] — 2026-08-17
 
-First release under the **AnkaLoop** name (formerly AMCP).
+First release under the **DevHarness** name (formerly AMCP).
 
 ### Added
 
-- **AMCP → AnkaLoop rebrand**: PyPI package renamed `amcp-agent` → `ankaloop`; CLI entry points are now `anka` (recommended) and `ankaloop` (`amcp`/`amcp-agent` removed); module path migrated `src/amcp` → `src/ankaloop`; public classes renamed `AMCPConfig` → `AnkaloopConfig`, `AMCPClient` → `AnkaloopClient`, `AMCPClientError` → `AnkaloopClientError`; environment variables renamed `AMCP_*` → `ANKA_*` (no legacy fallback); hook exports expose `ANKA_*` env vars and the `$ANKA_PROJECT_DIR` placeholder.
-- **Config and project directories renamed** (`#39`): user config dir `~/.config/amcp` → `~/.config/ankaloop`, project dir `.amcp/` → `.ankaloop/`, Telegram log `amcp.log` → `ankaloop.log`. New `src/ankaloop/constants.py` is the single source of truth (`CONFIG_DIR_NAME`, `PROJECT_DIR_NAME`); `ANKA_CONFIG_DIR_NAME=amcp` keeps legacy deployments on the old path for gradual migration.
-- **AnkaLoop brand assets**: logo, mark, wordmark, and favicon SVG/PNG assets under `assets/brand/`.
-- **VM and Kubernetes deployment recipes**: `deploy-vm/` (systemd service, supervisor and restart scripts, install script, env templates) and `deploy-k8s/` (kustomize manifests) for running AnkaLoop on a VM or in-cluster.
+- **AMCP → DevHarness rebrand**: PyPI package renamed `amcp-agent` → `devharness`; CLI entry points are now `devharness` (recommended) and `devharness` (`amcp`/`amcp-agent` removed); module path migrated `src/amcp` → `src/devharness`; public classes renamed `AMCPConfig` → `DevHarnessConfig`, `AMCPClient` → `DevHarnessClient`, `AMCPClientError` → `DevHarnessClientError`; environment variables renamed `AMCP_*` → `DEVHARNESS_*` (no legacy fallback); hook exports expose `DEVHARNESS_*` env vars and the `$DEVHARNESS_PROJECT_DIR` placeholder.
+- **Config and project directories renamed** (`#39`): user config dir `~/.config/amcp` → `~/.config/devharness`, project dir `.amcp/` → `.devharness/`, Telegram log `amcp.log` → `devharness.log`. New `src/devharness/constants.py` is the single source of truth (`CONFIG_DIR_NAME`, `PROJECT_DIR_NAME`); `DEVHARNESS_CONFIG_DIR_NAME=amcp` keeps legacy deployments on the old path for gradual migration.
+- **DevHarness brand assets**: logo, mark, wordmark, and favicon SVG/PNG assets under `assets/brand/`.
+- **VM and Kubernetes deployment recipes**: `deploy-vm/` (systemd service, supervisor and restart scripts, install script, env templates) and `deploy-k8s/` (kustomize manifests) for running DevHarness on a VM or in-cluster.
 - **Release workflow prerelease handling**: rc/beta/alpha tags are now marked as GitHub prereleases.
 
 ### Fixed
 
 - **Memory tags passed as a bare string** (`#38`): `"tags": "research"` no longer serializes character-by-character into `HISTORY.md` headers (`[r, e, s, e, a, r, c, h]`) or the SQLite events table; tags are normalized at every `append_history` entry point.
-- **Prompt templates rebranded** (`#38`): `coder.md`, `coder_anthropic.md`, `explorer.md`, and `planner.md` open with the AnkaLoop identity instead of AMCP; the rendered prompt no longer depends on the git log block for the name.
+- **Prompt templates rebranded** (`#38`): `coder.md`, `coder_anthropic.md`, `explorer.md`, and `planner.md` open with the DevHarness identity instead of AMCP; the rendered prompt no longer depends on the git log block for the name.
 - **Telegram `/skills` output** (`#40`): the listing now shows only skill names and status (full details via `/skills show <name>`), and oversized plain-text messages are split at newline boundaries using UTF-16 length so long command output no longer fails with `BadRequest: Message is too long`.
-- **AgentBox deploy files rebranded**: `deploy-gmi/gmi-entrypoint.sh` reads `ANKA_*` env vars (previously failed on first boot against `ANKA_*`-only code); Dockerfile and registration manifest aligned.
+- **AgentBox deploy files rebranded**: `deploy-gmi/gmi-entrypoint.sh` reads `DEVHARNESS_*` env vars (previously failed on first boot against `DEVHARNESS_*`-only code); Dockerfile and registration manifest aligned.
 
 ### Changed
 
-- **README refreshed for the AnkaLoop launch**: rewritten quick start, configuration, and deployment docs.
+- **README refreshed for the DevHarness launch**: rewritten quick start, configuration, and deployment docs.
 - **Deploy directory naming unified**: `deploy_k8s` → `deploy-k8s`, matching `deploy-vm`/`deploy-gmi`; local secret/env files untracked with example templates kept.
 
 ---
@@ -686,31 +686,31 @@ First release under the **AnkaLoop** name (formerly AMCP).
 
 - Initial public release: core agent engine, built-in tools (`read_file`, `grep`, `bash`, `write_file`), TOML configuration, CLI interface, and Dockerfile.
 
-[Unreleased]: https://github.com/tao12345666333/ankaloop/compare/v0.18.8...HEAD
-[0.18.8]: https://github.com/tao12345666333/ankaloop/compare/v0.18.7...v0.18.8
-[0.18.7]: https://github.com/tao12345666333/ankaloop/compare/v0.18.6...v0.18.7
-[0.18.6]: https://github.com/tao12345666333/ankaloop/compare/v0.18.5...v0.18.6
-[0.18.5]: https://github.com/tao12345666333/ankaloop/compare/v0.18.4...v0.18.5
-[0.18.4]: https://github.com/tao12345666333/ankaloop/compare/v0.18.3...v0.18.4
-[0.18.3]: https://github.com/tao12345666333/ankaloop/compare/v0.18.2...v0.18.3
-[0.18.2]: https://github.com/tao12345666333/ankaloop/compare/v0.18.1...v0.18.2
-[0.18.1]: https://github.com/tao12345666333/ankaloop/compare/v0.18.0...v0.18.1
-[0.18.0]: https://github.com/tao12345666333/ankaloop/compare/v0.17.1...v0.18.0
-[0.17.1]: https://github.com/tao12345666333/ankaloop/compare/v0.17.0...v0.17.1
-[0.17.0]: https://github.com/tao12345666333/ankaloop/compare/v0.16.0...v0.17.0
-[0.16.0]: https://github.com/tao12345666333/ankaloop/compare/v0.15.0...v0.16.0
-[0.15.0]: https://github.com/tao12345666333/ankaloop/compare/v0.14.0...v0.15.0
-[0.14.0]: https://github.com/tao12345666333/ankaloop/compare/v0.14.0-rc.1...v0.14.0
-[0.14.0-rc.1]: https://github.com/tao12345666333/ankaloop/compare/v0.13.0...v0.14.0-rc.1
-[0.13.0]: https://github.com/tao12345666333/ankaloop/compare/v0.12.0...v0.13.0
-[0.12.0]: https://github.com/tao12345666333/ankaloop/compare/v0.11.1...v0.12.0
-[0.11.1]: https://github.com/tao12345666333/ankaloop/compare/v0.11.0...v0.11.1
-[0.11.0]: https://github.com/tao12345666333/ankaloop/compare/v0.10.1...v0.11.0
-[0.10.1]: https://github.com/tao12345666333/ankaloop/compare/v0.10.0...v0.10.1
-[0.10.0]: https://github.com/tao12345666333/ankaloop/compare/v0.9.0...v0.10.0
-[0.9.0]: https://github.com/tao12345666333/ankaloop/compare/v0.8.0...v0.9.0
-[0.8.0]: https://github.com/tao12345666333/ankaloop/compare/v0.7.3...v0.8.0
-[0.7.0]: https://github.com/tao12345666333/ankaloop/compare/v0.6.0...v0.7.0
-[0.6.0]: https://github.com/tao12345666333/ankaloop/compare/v0.5.0...v0.6.0
-[0.5.0]: https://github.com/tao12345666333/ankaloop/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/tao12345666333/ankaloop/releases/tag/v0.4.0
+[Unreleased]: https://github.com/desp2233/DevHarness/compare/v0.18.8...HEAD
+[0.18.8]: https://github.com/desp2233/DevHarness/compare/v0.18.7...v0.18.8
+[0.18.7]: https://github.com/desp2233/DevHarness/compare/v0.18.6...v0.18.7
+[0.18.6]: https://github.com/desp2233/DevHarness/compare/v0.18.5...v0.18.6
+[0.18.5]: https://github.com/desp2233/DevHarness/compare/v0.18.4...v0.18.5
+[0.18.4]: https://github.com/desp2233/DevHarness/compare/v0.18.3...v0.18.4
+[0.18.3]: https://github.com/desp2233/DevHarness/compare/v0.18.2...v0.18.3
+[0.18.2]: https://github.com/desp2233/DevHarness/compare/v0.18.1...v0.18.2
+[0.18.1]: https://github.com/desp2233/DevHarness/compare/v0.18.0...v0.18.1
+[0.18.0]: https://github.com/desp2233/DevHarness/compare/v0.17.1...v0.18.0
+[0.17.1]: https://github.com/desp2233/DevHarness/compare/v0.17.0...v0.17.1
+[0.17.0]: https://github.com/desp2233/DevHarness/compare/v0.16.0...v0.17.0
+[0.16.0]: https://github.com/desp2233/DevHarness/compare/v0.15.0...v0.16.0
+[0.15.0]: https://github.com/desp2233/DevHarness/compare/v0.14.0...v0.15.0
+[0.14.0]: https://github.com/desp2233/DevHarness/compare/v0.14.0-rc.1...v0.14.0
+[0.14.0-rc.1]: https://github.com/desp2233/DevHarness/compare/v0.13.0...v0.14.0-rc.1
+[0.13.0]: https://github.com/desp2233/DevHarness/compare/v0.12.0...v0.13.0
+[0.12.0]: https://github.com/desp2233/DevHarness/compare/v0.11.1...v0.12.0
+[0.11.1]: https://github.com/desp2233/DevHarness/compare/v0.11.0...v0.11.1
+[0.11.0]: https://github.com/desp2233/DevHarness/compare/v0.10.1...v0.11.0
+[0.10.1]: https://github.com/desp2233/DevHarness/compare/v0.10.0...v0.10.1
+[0.10.0]: https://github.com/desp2233/DevHarness/compare/v0.9.0...v0.10.0
+[0.9.0]: https://github.com/desp2233/DevHarness/compare/v0.8.0...v0.9.0
+[0.8.0]: https://github.com/desp2233/DevHarness/compare/v0.7.3...v0.8.0
+[0.7.0]: https://github.com/desp2233/DevHarness/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/desp2233/DevHarness/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/desp2233/DevHarness/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/desp2233/DevHarness/releases/tag/v0.4.0

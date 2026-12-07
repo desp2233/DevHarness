@@ -1,4 +1,4 @@
-"""Tests for the Telegram bot watchdog loop in ankaloop.cli."""
+"""Tests for the Telegram bot watchdog loop in devharness.cli."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from ankaloop.cli import (
+from devharness.cli import (
     TELEGRAM_WATCHDOG_INITIAL_DELAY,
     TELEGRAM_WATCHDOG_MAX_DELAY,
     _telegram_bot_watchdog,
@@ -27,13 +27,13 @@ def _config(webhook_mode: bool = False) -> SimpleNamespace:
 
 
 class _RunSpy:
-    """Patch ankaloop.cli.asyncio.run during a test."""
+    """Patch devharness.cli.asyncio.run during a test."""
 
     def __init__(self) -> None:
         self.count = 0
 
     def __enter__(self) -> _RunSpy:
-        import ankaloop.cli as cli
+        import devharness.cli as cli
 
         self._cli = cli
         self._real = cli.asyncio.run
@@ -129,7 +129,7 @@ def test_watchdog_releases_global_registrations_between_attempts() -> None:
     recovers, and tools left pointing at a dead bot that a healthy bot can never
     re-register.
     """
-    from ankaloop.event_bus import EventType, get_event_bus
+    from devharness.event_bus import EventType, get_event_bus
 
     sleeps = _SleepRecorder()
     bus = get_event_bus()

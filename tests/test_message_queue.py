@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from ankaloop.message_queue import (
+from devharness.message_queue import (
     MessagePriority,
     MessageQueueManager,
     QueuedMessage,

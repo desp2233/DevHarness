@@ -8,10 +8,10 @@ import httpx
 import pytest
 from any_llm.types.completion import Reasoning
 
-from ankaloop.auth import ApiKeyCommandError
-from ankaloop.compaction import DEFAULT_OUTPUT_LIMIT
-from ankaloop.config import ChatConfig, ModelConfig
-from ankaloop.llm import (
+from devharness.auth import ApiKeyCommandError
+from devharness.compaction import DEFAULT_OUTPUT_LIMIT
+from devharness.config import ChatConfig, ModelConfig
+from devharness.llm import (
     AnthropicClient,
     AnyLLMClient,
     ContextOverflowError,
@@ -154,27 +154,27 @@ class TestCreateLLMClient:
 
     def test_none_config_uses_defaults(self, monkeypatch):
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-        monkeypatch.delenv("ANKA_API_TYPE", raising=False)
+        monkeypatch.delenv("DEVHARNESS_API_TYPE", raising=False)
 
         client = create_llm_client(None)
         assert isinstance(client, OpenAIClient)
 
     def test_model_from_env_when_config_is_none(self, monkeypatch):
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-        monkeypatch.setenv("ANKA_CHAT_MODEL", "env-model")
+        monkeypatch.setenv("DEVHARNESS_CHAT_MODEL", "env-model")
 
         client = create_llm_client(None)
         assert client.model == "env-model"
 
     def test_model_from_env_when_config_omits_model(self, monkeypatch):
-        monkeypatch.setenv("ANKA_CHAT_MODEL", "env-model")
+        monkeypatch.setenv("DEVHARNESS_CHAT_MODEL", "env-model")
         cfg = ChatConfig(api_key="test-key")
 
         client = create_llm_client(cfg)
         assert client.model == "env-model"
 
     def test_config_model_takes_precedence_over_env(self, monkeypatch):
-        monkeypatch.setenv("ANKA_CHAT_MODEL", "env-model")
+        monkeypatch.setenv("DEVHARNESS_CHAT_MODEL", "env-model")
         cfg = ChatConfig(model="cfg-model", api_key="test-key")
 
         client = create_llm_client(cfg)
@@ -182,13 +182,13 @@ class TestCreateLLMClient:
 
     def test_model_default_when_no_config_or_env(self, monkeypatch):
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-        monkeypatch.delenv("ANKA_API_TYPE", raising=False)
+        monkeypatch.delenv("DEVHARNESS_API_TYPE", raising=False)
 
         client = create_llm_client(None)
         assert client.model == "gpt-5.5"
 
     def test_api_key_command_resolves_key(self, monkeypatch):
-        monkeypatch.setattr("ankaloop.llm.resolve_api_key_command", lambda command, ttl_seconds=None: "dynamic-key")
+        monkeypatch.setattr("devharness.llm.resolve_api_key_command", lambda command, ttl_seconds=None: "dynamic-key")
         cfg = ChatConfig(
             api_type="anthropic",
             model="test-model",
@@ -205,7 +205,7 @@ class TestCreateLLMClient:
         def fail(command, ttl_seconds=None):
             raise ApiKeyCommandError("boom")
 
-        monkeypatch.setattr("ankaloop.llm.resolve_api_key_command", fail)
+        monkeypatch.setattr("devharness.llm.resolve_api_key_command", fail)
         cfg = ChatConfig(
             api_type="anthropic",
             model="test-model",
@@ -222,14 +222,14 @@ class TestCreateLLMClient:
         def fail(command, ttl_seconds=None):
             raise ApiKeyCommandError("boom")
 
-        monkeypatch.setattr("ankaloop.llm.resolve_api_key_command", fail)
+        monkeypatch.setattr("devharness.llm.resolve_api_key_command", fail)
         cfg = ChatConfig(api_type="anthropic", model="test-model", api_key_command="get-token")
 
         with pytest.raises(ApiKeyCommandError):
             create_llm_client(cfg)
 
     def test_auth_header_injected_into_default_headers(self, monkeypatch):
-        monkeypatch.setattr("ankaloop.llm.resolve_api_key_command", lambda command, ttl_seconds=None: "dynamic-key")
+        monkeypatch.setattr("devharness.llm.resolve_api_key_command", lambda command, ttl_seconds=None: "dynamic-key")
         cfg = ChatConfig(
             api_type="anthropic",
             model="test-model",
@@ -298,14 +298,14 @@ class TestReasoningEffort:
 
     def test_create_llm_client_reasoning_effort_env_fallback(self, monkeypatch):
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-        monkeypatch.setenv("ANKA_REASONING_EFFORT", "low")
+        monkeypatch.setenv("DEVHARNESS_REASONING_EFFORT", "low")
 
         client = create_llm_client(None)
 
         assert client.reasoning_effort == "low"
 
     def test_create_llm_client_config_takes_precedence_over_env(self, monkeypatch):
-        monkeypatch.setenv("ANKA_REASONING_EFFORT", "low")
+        monkeypatch.setenv("DEVHARNESS_REASONING_EFFORT", "low")
         cfg = ChatConfig(model="gpt-5.5", api_key="test-key", reasoning_effort="high")
 
         client = create_llm_client(cfg)
@@ -533,8 +533,8 @@ class TestOpenAIClient:
         client.client.completion = lambda **_kwargs: pytest.fail("provider must not be called")
 
         with (
-            patch("ankaloop.llm.get_model_context_window", return_value=100),
-            patch("ankaloop.llm.get_model_output_limit", return_value=20),
+            patch("devharness.llm.get_model_context_window", return_value=100),
+            patch("devharness.llm.get_model_output_limit", return_value=20),
             pytest.raises(ContextOverflowError) as error,
         ):
             client.chat(
@@ -1013,13 +1013,13 @@ class TestOpenAIClient:
         )
         captured = self._capture_completion(client)
 
-        with patch("ankaloop.llm.resolve_model_output_limit", return_value=None):
+        with patch("devharness.llm.resolve_model_output_limit", return_value=None):
             client.chat([{"role": "user", "content": "hello"}])
 
         assert "max_tokens" not in captured
 
     def test_chat_warns_once_per_unknown_model(self, caplog):
-        import ankaloop.llm as llm_module
+        import devharness.llm as llm_module
 
         client = OpenAIClient(
             base_url="https://api.openai.com/v1",
@@ -1030,19 +1030,19 @@ class TestOpenAIClient:
         llm_module._unknown_output_limit_warned.discard(("gateway-model-warn-once", "openai"))
 
         with (
-            patch("ankaloop.llm.resolve_model_output_limit", return_value=None),
-            caplog.at_level("WARNING", logger="ankaloop.llm"),
+            patch("devharness.llm.resolve_model_output_limit", return_value=None),
+            caplog.at_level("WARNING", logger="devharness.llm"),
         ):
             client.chat([{"role": "user", "content": "hello"}])
             client.chat([{"role": "user", "content": "again"}])
 
-        warnings = [r for r in caplog.records if r.name == "ankaloop.llm" and "gateway-model-warn-once" in r.message]
+        warnings = [r for r in caplog.records if r.name == "devharness.llm" and "gateway-model-warn-once" in r.message]
         assert len(warnings) == 1
         assert "output_limit" in warnings[0].message
 
     def test_chat_anthropic_unknown_model_sends_fallback_output_limit(self, caplog):
         """Anthropic requires max_tokens: unknown models get the 32K fallback, not any-llm's 8192."""
-        import ankaloop.llm as llm_module
+        import devharness.llm as llm_module
 
         client = AnthropicClient(
             api_key="test-key",
@@ -1053,14 +1053,14 @@ class TestOpenAIClient:
         llm_module._unknown_output_limit_warned.discard(("claude-gateway-model-no-limit", "anthropic"))
 
         with (
-            patch("ankaloop.llm.resolve_model_output_limit", return_value=None),
-            caplog.at_level("WARNING", logger="ankaloop.llm"),
+            patch("devharness.llm.resolve_model_output_limit", return_value=None),
+            caplog.at_level("WARNING", logger="devharness.llm"),
         ):
             client.chat([{"role": "user", "content": "hello"}])
 
         assert captured["max_tokens"] == DEFAULT_OUTPUT_LIMIT
         warnings = [
-            r for r in caplog.records if r.name == "ankaloop.llm" and "claude-gateway-model-no-limit" in r.message
+            r for r in caplog.records if r.name == "devharness.llm" and "claude-gateway-model-no-limit" in r.message
         ]
         assert len(warnings) == 1
         assert str(DEFAULT_OUTPUT_LIMIT) in warnings[0].message
@@ -1075,7 +1075,7 @@ class TestOpenAIClient:
         )
         captured = self._capture_completion(client)
 
-        with patch("ankaloop.llm.resolve_model_output_limit", return_value=64000):
+        with patch("devharness.llm.resolve_model_output_limit", return_value=64000):
             client.chat([{"role": "user", "content": "hello"}])
 
         assert captured["max_tokens"] == 64000
@@ -1637,8 +1637,8 @@ class TestRequestHeaders:
         )
         client = create_llm_client(cfg)
         headers = client.client.client.default_headers
-        assert headers["HTTP-Referer"] == "https://github.com/tao12345666333/ankaloop"
-        assert headers["X-OpenRouter-Title"] == "AnkaLoop"
+        assert headers["HTTP-Referer"] == "https://github.com/desp2233/DevHarness"
+        assert headers["X-OpenRouter-Title"] == "DevHarness"
         assert headers["X-OpenRouter-Categories"] == "personal-agent,cli-agent"
 
     def test_non_openrouter_endpoint_gets_no_attribution_headers(self):
@@ -1661,13 +1661,13 @@ class TestRequestHeaders:
         assert headers["HTTP-Referer"] == "https://myapp.example"
         assert headers["X-Custom"] == "yes"
         # title still defaulted since not explicitly set
-        assert headers["X-OpenRouter-Title"] == "AnkaLoop"
+        assert headers["X-OpenRouter-Title"] == "DevHarness"
 
     def test_default_headers_carry_global_user_agent(self):
         cfg = ChatConfig(api_type="openai", model="test-model", api_key="test-key")
         client = create_llm_client(cfg)
         headers = client.client.client.default_headers
-        assert headers["User-Agent"].startswith("AnkaLoop/")
+        assert headers["User-Agent"].startswith("DevHarness/")
 
     def test_extra_headers_override_global_user_agent(self):
         cfg = ChatConfig(
@@ -1684,13 +1684,13 @@ class TestRequestHeaders:
         cfg = ChatConfig(api_type="openai_responses", model="test-model", api_key="test-key")
         client = create_llm_client(cfg)
         headers = client.client.client.default_headers
-        assert headers["User-Agent"].startswith("AnkaLoop/")
+        assert headers["User-Agent"].startswith("DevHarness/")
 
     def test_env_overrides_attribution_defaults(self, monkeypatch):
-        monkeypatch.setenv("ANKA_APP_URL", "https://example.com")
-        monkeypatch.setenv("ANKA_APP_NAME", "MyApp")
-        monkeypatch.setenv("ANKA_APP_CATEGORIES", "")
-        from ankaloop.llm import _build_request_headers
+        monkeypatch.setenv("DEVHARNESS_APP_URL", "https://example.com")
+        monkeypatch.setenv("DEVHARNESS_APP_NAME", "MyApp")
+        monkeypatch.setenv("DEVHARNESS_APP_CATEGORIES", "")
+        from devharness.llm import _build_request_headers
 
         headers = _build_request_headers(
             base_url="https://openrouter.ai/api/v1",
@@ -1707,7 +1707,7 @@ class TestLLMClientAclose:
 
     Provider SDKs close their HTTP transports from ``__del__`` on whatever loop
     is running at GC time, which fails with "Event loop is closed" when the
-    connections belong to an earlier loop. AnkaLoop therefore closes every
+    connections belong to an earlier loop. DevHarness therefore closes every
     client on the loop that served it; these tests pin that contract.
     """
 

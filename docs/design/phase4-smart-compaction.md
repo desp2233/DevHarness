@@ -14,7 +14,7 @@ Smart Compaction automatically manages conversation context length by:
 
 ## Model Context Windows
 
-AnkaLoop resolves context windows from [models.dev](https://models.dev) when its cache is
+DevHarness resolves context windows from [models.dev](https://models.dev) when its cache is
 available, and falls back to a built-in table otherwise. The table is shared by the compaction
 thresholds and the offline model lookup, so both agree on the same model.
 

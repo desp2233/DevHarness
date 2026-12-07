@@ -6,8 +6,8 @@ import subprocess
 
 import pytest
 
-from ankaloop import auth
-from ankaloop.auth import (
+from devharness import auth
+from devharness.auth import (
     ApiKeyCommandError,
     clear_api_key_caches,
     format_auth_header,

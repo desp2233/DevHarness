@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
-from ankaloop.project_rules import (
+from devharness.project_rules import (
     AGENTS_FILE_NAMES,
     ProjectRulesLoader,
     discover_project_agents_files,

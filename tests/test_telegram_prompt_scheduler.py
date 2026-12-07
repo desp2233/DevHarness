@@ -5,12 +5,12 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from ankaloop.telegram.scheduler import (
+from devharness.telegram.scheduler import (
     SCHEDULE_BLUEPRINTS,
     TelegramPromptScheduler,
     TelegramScheduleStore,
 )
-from ankaloop.telegram.tools import TelegramScheduleTool
+from devharness.telegram.tools import TelegramScheduleTool
 
 
 class _ScheduledAgent:

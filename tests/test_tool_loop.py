@@ -5,13 +5,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from ankaloop.config import AnkaloopConfig, ChatConfig
-from ankaloop.llm import LLMResponse
-from ankaloop.tool_loop import ANSWER_CONTINUATION_PROMPT, MAX_ANSWER_CONTINUATIONS, ToolLoop
+from devharness.config import DevHarnessConfig, ChatConfig
+from devharness.llm import LLMResponse
+from devharness.tool_loop import ANSWER_CONTINUATION_PROMPT, MAX_ANSWER_CONTINUATIONS, ToolLoop
 
 
 def _run_turn(agent: MagicMock, client: MagicMock):
-    with patch("ankaloop.llm.create_llm_client", return_value=client):
+    with patch("devharness.llm.create_llm_client", return_value=client):
         loop = ToolLoop(agent)
         return asyncio.run(loop.run([], [], {}, False, MagicMock()))
 
@@ -69,8 +69,8 @@ def _make_agent(responses: list[LLMResponse]) -> MagicMock:
 
 
 def _run_loop(agent: MagicMock):
-    cfg = AnkaloopConfig(servers={}, chat=ChatConfig())
-    with patch("ankaloop.tool_loop.get_model_context_window", return_value=200_000):
+    cfg = DevHarnessConfig(servers={}, chat=ChatConfig())
+    with patch("devharness.tool_loop.get_model_context_window", return_value=200_000):
         loop = ToolLoop(agent)
         return asyncio.run(
             loop.enhanced_chat_with_tools(

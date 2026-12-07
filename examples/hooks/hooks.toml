@@ -1,6 +1,6 @@
-# AnkaLoop Hooks Configuration Example
-# This file should be placed at .ankaloop/hooks.toml in your project directory
-# or ~/.config/ankaloop/hooks.toml for user-level hooks
+# DevHarness Hooks Configuration Example
+# This file should be placed at .devharness/hooks.toml in your project directory
+# or ~/.config/devharness/hooks.toml for user-level hooks
 
 # PreToolUse hooks - run before tool execution
 [hooks.PreToolUse]
@@ -34,7 +34,7 @@ enabled = true
 [hooks.SessionStart]
 [[hooks.SessionStart.handlers]]
 type = "command"
-command = "echo 'AnkaLoop Session started at $(date)' >> /tmp/ankaloop_sessions.log"
+command = "echo 'DevHarness Session started at $(date)' >> /tmp/devharness_sessions.log"
 timeout = 5
 enabled = true
 
@@ -42,6 +42,6 @@ enabled = true
 [hooks.SessionEnd]
 [[hooks.SessionEnd.handlers]]
 type = "command"
-command = "echo 'AnkaLoop Session ended at $(date)' >> /tmp/ankaloop_sessions.log"
+command = "echo 'DevHarness Session ended at $(date)' >> /tmp/devharness_sessions.log"
 timeout = 5
 enabled = true

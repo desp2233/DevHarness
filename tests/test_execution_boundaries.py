@@ -10,13 +10,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from ankaloop import tool_execution as tool_execution_module
-from ankaloop.agent import Agent
-from ankaloop.agent_spec import ResolvedAgentSpec
-from ankaloop.config import AnkaloopConfig, ChatConfig, ContextConfig, Server
-from ankaloop.multi_agent import AgentMode
-from ankaloop.task import TaskManager
-from ankaloop.tool_execution import (
+from devharness import tool_execution as tool_execution_module
+from devharness.agent import Agent
+from devharness.agent_spec import ResolvedAgentSpec
+from devharness.config import DevHarnessConfig, ChatConfig, ContextConfig, Server
+from devharness.multi_agent import AgentMode
+from devharness.task import TaskManager
+from devharness.tool_execution import (
     ToolCallProtocolError,
     ToolCapability,
     ToolExecutionContext,
@@ -25,7 +25,7 @@ from ankaloop.tool_execution import (
     _BoundedDaemonExecutor,
     normalize_tool_calls,
 )
-from ankaloop.tools import create_default_tool_registry
+from devharness.tools import create_default_tool_registry
 
 
 def _spec(*, tools=None, exclude_tools=None, can_delegate=True):
@@ -50,7 +50,7 @@ def _executor(tmp_path, *, tools=None, exposed=None):
         exposed_tools=exposed or {"read_file", "write_file", "apply_patch", "bash"},
         registry=create_default_tool_registry(enable_task=False),
         mcp_registry={},
-        config=AnkaloopConfig(servers={}, chat=None),
+        config=DevHarnessConfig(servers={}, chat=None),
     )
 
 
@@ -156,7 +156,7 @@ async def test_mcp_alias_dispatches_to_the_original_tool_name(tmp_path):
         exposed_tools={alias},
         registry=create_default_tool_registry(enable_task=False),
         mcp_registry={alias: ("tavily", "tavily.extract")},
-        config=AnkaloopConfig(servers={"tavily": Server(url="https://mcp.example.com/mcp")}, chat=None),
+        config=DevHarnessConfig(servers={"tavily": Server(url="https://mcp.example.com/mcp")}, chat=None),
     )
     response = {
         "is_error": False,
@@ -165,7 +165,7 @@ async def test_mcp_alias_dispatches_to_the_original_tool_name(tmp_path):
     }
     call_mcp_tool = AsyncMock(return_value=response)
 
-    with patch("ankaloop.tool_execution.call_mcp_tool", call_mcp_tool):
+    with patch("devharness.tool_execution.call_mcp_tool", call_mcp_tool):
         result = await executor.execute(alias, {"url": "https://example.com"})
 
     assert result.success
@@ -188,7 +188,7 @@ async def test_mcp_error_response_returns_failed_result_with_metadata(tmp_path):
         exposed_tools={alias},
         registry=create_default_tool_registry(enable_task=False),
         mcp_registry={alias: ("tavily", "tavily.extract")},
-        config=AnkaloopConfig(servers={"tavily": Server(url="https://mcp.example.com/mcp")}, chat=None),
+        config=DevHarnessConfig(servers={"tavily": Server(url="https://mcp.example.com/mcp")}, chat=None),
     )
     response = {
         "is_error": True,
@@ -196,7 +196,7 @@ async def test_mcp_error_response_returns_failed_result_with_metadata(tmp_path):
         "metadata": {"request_id": "error-1", "status": 429},
     }
 
-    with patch("ankaloop.tool_execution.call_mcp_tool", AsyncMock(return_value=response)):
+    with patch("devharness.tool_execution.call_mcp_tool", AsyncMock(return_value=response)):
         result = await executor.execute(alias, {"url": "https://example.com"})
 
     assert not result.success
@@ -211,7 +211,7 @@ async def test_task_tool_inherits_trusted_runtime_workspace(tmp_path):
     task_tool = MagicMock()
     task_tool.execute = AsyncMock(return_value="created")
 
-    with patch("ankaloop.tool_execution.TaskTool", return_value=task_tool) as task_tool_class:
+    with patch("devharness.tool_execution.TaskTool", return_value=task_tool) as task_tool_class:
         executor.task_manager = TaskManager()
         result = await executor.execute("task", {"action": "create", "description": "inspect"})
 
@@ -250,7 +250,7 @@ async def test_todos_are_isolated_by_trusted_runtime_session(tmp_path):
             exposed_tools={"todo"},
             registry=registry,
             mcp_registry={},
-            config=AnkaloopConfig(servers={}, chat=None),
+            config=DevHarnessConfig(servers={}, chat=None),
         )
 
     first = todo_executor("first")
@@ -299,7 +299,7 @@ async def test_thread_backed_tool_settles_before_cancellation_returns(tmp_path):
         exposed_tools={"slow_write"},
         registry=registry,
         mcp_registry={},
-        config=AnkaloopConfig(servers={}, chat=None),
+        config=DevHarnessConfig(servers={}, chat=None),
     )
 
     task = asyncio.create_task(executor.execute("slow_write", {}))
@@ -334,7 +334,7 @@ async def test_thread_backed_tool_cancellation_has_settle_deadline(tmp_path):
         exposed_tools={"stuck_tool"},
         registry=registry,
         mcp_registry={},
-        config=AnkaloopConfig(
+        config=DevHarnessConfig(
             servers={},
             chat=ChatConfig(sync_tool_settle_timeout_seconds=0.05),
         ),
@@ -372,7 +372,7 @@ async def test_cancelled_queued_sync_tool_is_not_executed(tmp_path):
         exposed_tools={"blocking_tool", "queued_tool"},
         registry=registry,
         mcp_registry={},
-        config=AnkaloopConfig(
+        config=DevHarnessConfig(
             servers={},
             chat=ChatConfig(sync_tool_settle_timeout_seconds=0.01),
         ),
@@ -414,7 +414,7 @@ class _ToolCallingLLM:
 
 @pytest.mark.asyncio
 async def test_hidden_tool_call_is_denied_without_execution(tmp_path):
-    with patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"):
+    with patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"):
         agent = Agent(_spec(tools=None), session_id="hidden")
     llm = _ToolCallingLLM(
         {
@@ -462,7 +462,7 @@ async def test_empty_allowlist_and_disabled_delegation_cannot_execute(tmp_path):
         ),
     ]
     for index, (spec, tool_spec, call) in enumerate(cases):
-        with patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"):
+        with patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"):
             agent = Agent(spec, session_id=f"denied-{index}")
         llm = _ToolCallingLLM(call)
         assert (
@@ -483,10 +483,10 @@ async def test_empty_allowlist_and_disabled_delegation_cannot_execute(tmp_path):
 
 @pytest.mark.asyncio
 async def test_invalid_arguments_are_repairable_but_missing_id_is_protocol_error(tmp_path):
-    cfg = AnkaloopConfig(servers={}, chat=None, context=ContextConfig())
+    cfg = DevHarnessConfig(servers={}, chat=None, context=ContextConfig())
     with (
-        patch("ankaloop.agent.CONFIG_DIR", tmp_path / ".config" / "ankaloop"),
-        patch("ankaloop.agent.load_config", return_value=cfg),
+        patch("devharness.agent.CONFIG_DIR", tmp_path / ".config" / "devharness"),
+        patch("devharness.agent.load_config", return_value=cfg),
     ):
         agent = Agent(_spec(tools=None), session_id="malformed")
     bash_spec = create_default_tool_registry(enable_task=False).get_tool("bash").get_spec()

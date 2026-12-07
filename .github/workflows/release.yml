@@ -53,9 +53,9 @@ jobs:
           GIT_HASH=$(git rev-parse --short HEAD)
           echo "Injecting git commit hash: $GIT_HASH"
           # Update _version.py with the commit hash
-          sed -i "s/^__git_commit__: str | None = None$/__git_commit__: str | None = \"$GIT_HASH\"/" src/ankaloop/_version.py
+          sed -i "s/^__git_commit__: str | None = None$/__git_commit__: str | None = \"$GIT_HASH\"/" src/devharness/_version.py
           # Verify the change
-          cat src/ankaloop/_version.py
+          cat src/devharness/_version.py
 
       - name: Build package
         run: uv build
@@ -117,10 +117,10 @@ jobs:
           echo "### Installation" >> release_notes.md
           echo "" >> release_notes.md
           echo '```bash' >> release_notes.md
-          echo "pip install ankaloop==${VERSION}" >> release_notes.md
+          echo "pip install devharness==${VERSION}" >> release_notes.md
           echo "" >> release_notes.md
           echo "# Or run directly without installation" >> release_notes.md
-          echo "uvx ankaloop==${VERSION}" >> release_notes.md
+          echo "uvx devharness==${VERSION}" >> release_notes.md
           echo '```' >> release_notes.md
           echo "" >> release_notes.md
           echo "### Links" >> release_notes.md

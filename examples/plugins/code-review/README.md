@@ -112,9 +112,9 @@ Found 5 issues (8 filtered as low confidence):
 
 ## Requirements
 
-- AnkaLoop v0.14.0 or later
+- DevHarness v0.14.0 or later
 - Git (for `--git` option)
 
 ## Author
 
-AnkaLoop Team
+DevHarness Team

@@ -4,13 +4,13 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from ankaloop.config import ContextConfig
-from ankaloop.progressive.context_budget import ContextBudgetManager
-from ankaloop.progressive.relevance import RelevanceScorer
-from ankaloop.progressive.skill_view import ProgressiveSkillView
-from ankaloop.progressive.tool_view import ProgressiveToolView
-from ankaloop.progressive.usage_tracker import ToolUsageSnapshot, ToolUsageTracker
-from ankaloop.skills import SkillMetadata
+from devharness.config import ContextConfig
+from devharness.progressive.context_budget import ContextBudgetManager
+from devharness.progressive.relevance import RelevanceScorer
+from devharness.progressive.skill_view import ProgressiveSkillView
+from devharness.progressive.tool_view import ProgressiveToolView
+from devharness.progressive.usage_tracker import ToolUsageSnapshot, ToolUsageTracker
+from devharness.skills import SkillMetadata
 
 
 def _tool_spec(name: str, description: str) -> dict:
@@ -93,7 +93,7 @@ def test_tokenize_extracts_cjk_bigrams_and_ascii_words():
 
 
 def test_cjk_keyword_validation_rejects_unmatchable_lengths():
-    from ankaloop.progressive.relevance import _validate_cjk_keywords
+    from devharness.progressive.relevance import _validate_cjk_keywords
 
     for bad in ["数据库", "查日志", "查"]:
         with pytest.raises(ValueError, match="exactly two characters"):
